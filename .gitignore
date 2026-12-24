@@ -1,0 +1,9 @@
+Spice64/
+python/
+window/
+output/
+dist/
+__pycache__/
+error.log
+analog-tool-step1.zip
+*.exe

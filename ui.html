@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Analog Design Tool</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231f4d3a'/%3E%3Cpath d='M4 16c4-13 8-13 12 0s8 13 12 0' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+/* The look comes from green engineering paper, where hand calculations live.
+   Orange always means "by hand", blue always means "simulated". */
+:root {
+  --paper: #e9f1e4; --rule: #cfe0c8; --sheet: #ffffff;
+  --ink: #18241d; --soft: #56645b; --line: #d5ddd6;
+  --green: #1f4d3a; --hand: #f47230; --sim: #257de0; --bad: #a92318;
+  --figure: Bahnschrift, "DIN Alternate", "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--sheet); color: var(--ink);
+  font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
+h1, h2 { font-family: var(--figure); font-weight: 600; line-height: 1.2; margin: 0; }
+h1 { font-size: 22px; }
+h2 { font-size: 18px; }
+main { max-width: 1240px; margin: 0 auto; padding: 20px 24px 48px; }
+header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline;
+  margin-bottom: 16px; }
+header p { margin: 0; color: var(--soft); }
+
+.bench { display: grid; grid-template-columns: 220px minmax(320px, 1fr) minmax(400px, 1.15fr);
+  gap: 28px; align-items: start; }
+
+label { display: block; margin-bottom: 14px; }
+.field { display: flex; margin-top: 4px; border: 1px solid #87958b; border-radius: 4px; }
+.field:focus-within { outline: 2px solid var(--green); outline-offset: 1px; }
+.field input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; padding: 7px 10px;
+  color: inherit; font: 600 17px var(--figure); }
+.field span { padding: 8px 10px 0 0; color: var(--soft); }
+.try { margin-top: 24px; }
+.try h2 { margin-bottom: 8px; }
+.try button { display: block; width: 100%; margin-bottom: 6px; padding: 7px 10px; text-align: left;
+  font: inherit; color: var(--green); background: none; border: 1px solid var(--line);
+  border-radius: 4px; cursor: pointer; }
+.try button:hover { background: var(--paper); }
+.try button:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
+.try button[aria-pressed=true] { background: var(--green); border-color: var(--green); color: #fff; }
+
+.schematic { background-color: var(--paper);
+  background-image: linear-gradient(var(--rule) 1px, transparent 1px),
+    linear-gradient(90deg, var(--rule) 1px, transparent 1px);
+  background-size: 20px 20px; }
+.schematic svg { display: block; width: 100%; height: auto; }
+.wire { fill: none; stroke: var(--ink); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.schematic text { font: 14px var(--figure); fill: var(--soft); }
+.schematic .value { font-size: 18px; font-weight: 600; fill: var(--ink); }
+
+table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+th { font-weight: 400; color: var(--soft); text-align: right; padding: 6px 0 6px 10px; }
+td { text-align: right; padding: 8px 0 8px 10px; border-top: 1px solid var(--line);
+  font: 600 18px var(--figure); font-variant-numeric: tabular-nums; white-space: nowrap; }
+td small { font: 400 13px "Segoe UI", system-ui, sans-serif; color: var(--soft); }
+th:first-child, td:first-child { text-align: left; padding-left: 0; }
+td:first-child { font: inherit; white-space: normal; }
+.key { display: inline-block; width: 14px; height: 4px; margin-right: 6px; vertical-align: middle; }
+.key.hand { background: var(--hand); } .key.sim { background: var(--sim); }
+.far { color: var(--bad); }
+#verdict { min-height: 72px; margin: 14px 0 0; }
+
+#problem { margin: 0 0 16px; padding: 10px 14px; border-left: 4px solid var(--bad); background: #fbeceb; }
+#problem pre { white-space: pre-wrap; max-height: 160px; overflow: auto; font-size: 12px; }
+.stale { opacity: .45; }
+
+.plots { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 36px; }
+.plot svg { display: block; width: 100%; height: auto; margin-top: 6px; }
+.plot text { font: 12px "Segoe UI", system-ui, sans-serif; fill: var(--soft); }
+.plot .grid { stroke: #e7e7e7; } .plot .zero { stroke: #a9b0ab; }
+.plot path { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.legend { margin: 4px 0 0; color: var(--soft); }
+.legend span { margin-right: 18px; }
+.readout { min-height: 22px; margin: 2px 0 0; font-variant-numeric: tabular-nums; }
+
+.working { margin-top: 40px; }
+.working > p { max-width: 72ch; margin: 6px 0 16px; }
+.working ol { margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.working li { counter-increment: step; display: grid; gap: 4px 24px;
+  grid-template-columns: 24px minmax(240px, 1fr) minmax(330px, 1.2fr);
+  padding: 12px 0; border-top: 1px solid var(--line); }
+.working li::before { content: counter(step); font: 600 16px var(--figure); color: var(--green); }
+.working .sum { font: 16px/1.5 var(--figure); }
+.working .sum b { white-space: nowrap; }
+footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch; }
+
+@media (max-width: 1080px) {
+  .bench { grid-template-columns: 200px 1fr; }
+  .results { grid-column: 1 / -1; }
+}
+@media (max-width: 700px) {
+  .bench, .plots { grid-template-columns: 1fr; }
+  .working li { grid-template-columns: 24px 1fr; }
+  .working .sum { grid-column: 2; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Common-source amplifier</h1>
+    <p>Change a value to redo the hand calculation and the simulation.</p>
+  </header>
+  <div id="problem" role="alert" hidden></div>
+
+  <div class="bench">
+    <form id="inputs" autocomplete="off">
+      <label>Drain current
+        <span class="field"><input id="current" inputmode="decimal" value="100"><span>µA</span></span></label>
+      <label>Transistor width
+        <span class="field"><input id="width" inputmode="decimal" value="20"><span>µm</span></span></label>
+      <label>Transistor length
+        <span class="field"><input id="length" inputmode="decimal" value="1"><span>µm</span></span></label>
+      <label>Load capacitor
+        <span class="field"><input id="load" inputmode="decimal" value="1"><span>pF</span></span></label>
+      <div class="try">
+        <h2>Try these</h2>
+        <button type="button" data-set="100,20,1,1">Starting design</button>
+        <button type="button" data-set="5,20,1,1">Very low current</button>
+        <button type="button" data-set="400,20,1,1">High current</button>
+        <button type="button" data-set="100,3,0.15,1">Shortest transistor</button>
+      </div>
+    </form>
+
+    <div class="schematic live">
+      <svg viewBox="0 0 400 440" role="img" aria-label="Amplifier circuit with the hand-calculated values">
+        <g class="wire">
+          <path d="M160 50H240M200 50V90M200 90l10 6-20 12 20 12-20 12 20 12-20 12 10 6V210"/>
+          <path d="M200 210H300V260M200 210V262H172M172 252V318M160 258V312M160 285H90M172 308H200V370"/>
+          <path d="M282 260H318M282 270H318M300 270V370M180 370H220M188 377H212M195 384H205M280 370H320M288 377H312M295 384H305"/>
+          <path d="M300 210H330"/>
+          <path d="M184 303l12 5-12 5"/>
+        </g>
+        <g fill="#18241d"><circle cx="200" cy="210" r="4"/><circle cx="300" cy="210" r="4"/></g>
+        <g fill="#e9f1e4" stroke="#18241d" stroke-width="2.2"><circle cx="86" cy="285" r="5"/><circle cx="335" cy="210" r="5"/></g>
+        <text x="200" y="38" text-anchor="middle">Supply <tspan class="value">1.8 V</tspan></text>
+        <text x="224" y="122">Resistor RD</text><text x="224" y="144" class="value" id="s-rd"></text>
+        <text x="180" y="122" text-anchor="end">Current</text><text x="180" y="144" text-anchor="end" class="value" id="s-id"></text>
+        <text x="345" y="186" text-anchor="middle">Output</text><text x="345" y="240" text-anchor="middle" class="value" id="s-out"></text>
+        <text x="86" y="244" text-anchor="middle">Input bias</text><text x="86" y="266" text-anchor="middle" class="value" id="s-vgs"></text>
+        <text x="150" y="338" text-anchor="end">Width / length</text><text x="150" y="360" text-anchor="end" class="value" id="s-wl"></text>
+        <text x="312" y="300">Load</text><text x="312" y="322" class="value" id="s-cl"></text>
+        <text x="200" y="420" text-anchor="middle">Values here are from the hand calculation</text>
+      </svg>
+    </div>
+
+    <section class="results live">
+      <h2>How close was the hand calculation?</h2>
+      <table>
+        <thead><tr><th scope="col">Result</th><th scope="col"><i class="key hand"></i>By hand</th>
+          <th scope="col"><i class="key sim"></i>Simulated</th><th scope="col">Hand is off by</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p id="verdict" aria-live="polite"></p>
+    </section>
+  </div>
+
+  <div class="plots live">
+    <section class="plot"><h2>Gain at each frequency</h2>
+      <p class="legend"><span><i class="key hand"></i>By hand</span><span><i class="key sim"></i>Simulated</span></p>
+      <div id="gain-plot"></div><p class="readout" id="gain-read"></p></section>
+    <section class="plot"><h2>A 5 mV, 1 MHz sine wave going through</h2>
+      <p class="legend"><span><i class="key" style="background:#18241d"></i>Input</span><span><i class="key sim"></i>Output, simulated</span></p>
+      <div id="wave-plot"></div><p class="readout" id="wave-read"></p></section>
+  </div>
+
+  <section class="working live">
+    <h2>The hand calculation, step by step</h2>
+    <p>A small change at the input changes the transistor's current. That current flows through the
+      resistor, so the output voltage moves too, by a larger amount and in the opposite direction.
+      These are the equations behind it, with your numbers filled in.</p>
+    <ol id="steps"></ol>
+  </section>
+
+  <footer>The transistor is the 1.8 V NMOS from SKY130, a free 130 nm chip process. Its threshold
+    voltage V<sub>t</sub>, strength k′ and slope λ are measured by simulating it alone, at gate voltages of
+    0.75 to 0.90 V. Simulations run on your computer with ngspice. This is a learning
+    tool, so check designs with full process data before building anything.</footer>
+</main>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const FIELDS = ["current", "width", "length", "load"];
+
+/* ---------- numbers ---------- */
+function digits(x, n = 3) {
+  if (x === null || !isFinite(x)) return "–";
+  const a = Math.abs(x);
+  if (a === 0) return "0";
+  return x.toFixed(Math.max(0, n - 1 - Math.floor(Math.log10(a))));
+}
+function unit(x, u) {                         // 9000, "Ω"  ->  "9.00 kΩ"
+  if (x === null || !isFinite(x)) return "–";
+  const steps = [[1e9, "G"], [1e6, "M"], [1e3, "k"], [1, ""], [1e-3, "m"], [1e-6, "µ"], [1e-9, "n"], [1e-12, "p"], [1e-15, "f"]];
+  const [scale, prefix] = steps.find(([s]) => Math.abs(x) >= s * 0.9995) || steps.at(-1);
+  return `${digits(x / scale)} ${prefix}${u}`;
+}
+
+/* ---------- drawing the answer ---------- */
+const ROWS = [["Drain current", "current", x => unit(x, "A")],
+  ["Output voltage", "vout", x => digits(x) + " V"],
+  ["Transconductance, g<sub>m</sub>", "gm", x => unit(x, "S")],
+  ["Output resistance, r<sub>o</sub>", "ro", x => unit(x, "Ω")],
+  ["Voltage gain", "gain", x => digits(x) + "×"],
+  ["Bandwidth", "bandwidth", x => unit(x, "Hz")]];
+
+function show(d, asked) {
+  const h = d.hand, s = d.sim;
+  $("s-rd").textContent = unit(h.rd, "Ω");
+  $("s-id").textContent = unit(h.current, "A");
+  $("s-out").textContent = digits(h.vout) + " V";
+  $("s-vgs").textContent = digits(h.vgs) + " V";
+  $("s-wl").textContent = `${asked.width} / ${asked.length} µm`;
+  $("s-cl").textContent = unit(asked.load * 1e-12, "F");
+
+  $("rows").innerHTML = ROWS.map(([name, key, f]) => {
+    const off = s[key] === null ? null : (h[key] / s[key] - 1) * 100;
+    const far = off !== null && Math.abs(off) > 10;
+    const shown = off === null ? "–" : (off < 0 ? "−" : "+") + digits(Math.abs(off), Math.abs(off) < 10 ? 2 : 3) + "%";
+    return `<tr><td>${name}</td><td>${f(h[key])}</td><td>${s[key] === null ? "<small>none found</small>" : f(s[key])}</td>
+      <td class="${far ? "far" : ""}">${shown}</td></tr>`;
+  }).join("");
+  $("verdict").textContent = verdict(h, s);
+  steps(d, asked);
+  gainPlot(d);
+  wavePlot(d);
+}
+
+function verdict(h, s) {
+  const off = Math.abs(h.gain / s.gain - 1) * 100;
+  if (h.vgs > 1.8) return "This needs a gate voltage above the 1.8 V supply. Use a wider or shorter transistor, or less current.";
+  if (h.vov < 0.15) return `The overdrive is only ${digits(h.vov * 1000, 2)} mV. The square-law equations stop working below about 150 mV, where the transistor's current grows exponentially with gate voltage instead. Trust the simulated column.`;
+  if (h.vov > h.vout) return "The overdrive is larger than the output voltage, so the transistor is no longer in saturation and these equations don't apply.";
+  if (off <= 5) return "The equations work well here. The overdrive is in their comfortable range, close to where the transistor was measured.";
+  return `The gain is off by ${digits(off, 2)}%. The square law is a simplification, and it drifts as you move away from where the transistor was measured or make it very short.`;
+}
+
+function steps(d, asked) {
+  const h = d.hand, clm = 1 + d.lam * h.vout, rout = h.rd * h.ro / (h.rd + h.ro);
+  const I = unit(h.current, "A"), k = unit(d.k, "A/V²"), wl = digits(asked.width / asked.length);
+  const list = [
+    ["Pick the resistor", "Put the output halfway up the supply, so it can swing both ways. Then use Ohm's law.",
+      `R<sub>D</sub> = (1.8 V − ${digits(h.vout)} V) / ${I} = <b>${unit(h.rd, "Ω")}</b>`],
+    ["Find the overdrive", "Overdrive is how far the gate is above the threshold. This is the square law, solved for it.",
+      `V<sub>ov</sub> = √( 2 I<sub>D</sub> / (k′ · W/L · (1 + λV<sub>DS</sub>)) )<br>= √( 2 × ${I} / (${k} × ${wl} × ${digits(clm)}) ) = <b>${unit(h.vov, "V")}</b>`],
+    ["Set the input bias", "Add the threshold voltage back on.",
+      `V<sub>GS</sub> = V<sub>t</sub> + V<sub>ov</sub> = ${digits(d.vt)} V + ${digits(h.vov)} V = <b>${digits(h.vgs)} V</b>`],
+    ["Find the transconductance", "This is how much the current changes when the gate voltage changes.",
+      `g<sub>m</sub> = 2 I<sub>D</sub> / V<sub>ov</sub> = 2 × ${I} / ${unit(h.vov, "V")} = <b>${unit(h.gm, "S")}</b>`],
+    ["Find the transistor's own resistance", "The current still rises a little with output voltage. λ says how much, and a shorter transistor has a larger λ.",
+      `r<sub>o</sub> = (1 + λV<sub>DS</sub>) / (λ I<sub>D</sub>) = ${digits(clm)} / (${digits(d.lam)} × ${I}) = <b>${unit(h.ro, "Ω")}</b>`],
+    ["Work out the gain", "The signal current sees the resistor and the transistor's own resistance in parallel.",
+      `A = g<sub>m</sub> × (R<sub>D</sub> ∥ r<sub>o</sub>) = ${unit(h.gm, "S")} × ${unit(rout, "Ω")} = <b>${digits(h.gain)}×</b>`],
+    ["Work out the bandwidth", "Above this frequency the load capacitor shorts the signal out. Gain has dropped to 71% here.",
+      `f = 1 / (2π × ${unit(rout, "Ω")} × ${unit(asked.load * 1e-12, "F")}) = <b>${unit(h.bandwidth, "Hz")}</b>`]];
+  $("steps").innerHTML = list.map(([t, why, sum]) =>
+    `<li><div><strong>${t}</strong><br>${why}</div><div class="sum">${sum}</div></li>`).join("");
+}
+
+/* ---------- plots ---------- */
+const W = 560, H = 290, L = 52, R = 24, T = 10, B = 40;
+const X = t => L + t * (W - L - R), Y = t => H - B - t * (H - T - B);
+const HAND = "#f47230", SIM = "#257de0", INK = "#18241d";
+const path = (pts, color, dash = "") => `<path stroke="${color}" stroke-dasharray="${dash}" d="M${pts.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L")}"/>`;
+
+function frame(xt, yt, xlabel, ylabel, body) {
+  return `<svg viewBox="0 0 ${W} ${H}" tabindex="0" role="img" aria-label="${ylabel} against ${xlabel}">
+    <clipPath id="c-${ylabel[0]}"><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}"/></clipPath>` +
+    xt.map(([t, s]) => `<line class="grid" x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${H - B}"/><text x="${X(t)}" y="${H - B + 16}" text-anchor="middle">${s}</text>`).join("") +
+    yt.map(([t, s, z]) => `<line class="${z ? "zero" : "grid"}" x1="${L}" x2="${W - R}" y1="${Y(t)}" y2="${Y(t)}"/><text x="${L - 7}" y="${Y(t) + 4}" text-anchor="end">${s}</text>`).join("") +
+    `<text x="${X(.5)}" y="${H - 5}" text-anchor="middle">${xlabel}</text>
+    <text transform="translate(12 ${Y(.5)}) rotate(-90)" text-anchor="middle">${ylabel}</text>
+    <g clip-path="url(#c-${ylabel[0]})">${body}</g>
+    <line class="cursor" y1="${T}" y2="${H - B}" stroke="${INK}" stroke-dasharray="3 3" visibility="hidden"/></svg>`;
+}
+
+function hover(box, readout, count, xOf, say, resting) {
+  const svg = box.querySelector("svg"), cursor = svg.querySelector(".cursor");
+  let i = Math.floor(count / 2);
+  const at = n => { i = Math.max(0, Math.min(count - 1, n));
+    cursor.setAttribute("x1", xOf(i)); cursor.setAttribute("x2", xOf(i));
+    cursor.setAttribute("visibility", "visible"); readout.textContent = say(i); };
+  const rest = () => { cursor.setAttribute("visibility", "hidden"); readout.textContent = resting; };
+  svg.onpointermove = e => { const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W;
+    let best = 0; for (let n = 1; n < count; n++) if (Math.abs(xOf(n) - x) < Math.abs(xOf(best) - x)) best = n; at(best); };
+  svg.onpointerleave = rest; svg.onblur = rest; svg.onfocus = () => { if (svg.matches(":focus-visible")) at(i); };
+  svg.onkeydown = e => { const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (by) { e.preventDefault(); at(i + by); } };
+  rest();
+}
+
+function gainPlot(d) {
+  const f = d.gain.map(p => p[0]), sim = d.gain.map(p => p[1]);
+  const hand = f.map(x => d.hand.gain / Math.hypot(1, x / d.hand.bandwidth));
+  const top = Math.ceil(Math.log10(Math.max(d.hand.gain, sim[0]) * 1.2)), low = top - 4;
+  const x = v => X((Math.log10(v) - 3) / 7), y = v => Y((Math.log10(v) - low) / (top - low));
+  const names = { 3: "1 kHz", 4: "10 kHz", 5: "100 kHz", 6: "1 MHz", 7: "10 MHz", 8: "100 MHz", 9: "1 GHz", 10: "10 GHz" };
+  const yt = [0, 1, 2, 3, 4].map(n => [n / 4, String(+(10 ** (low + n)).toPrecision(1))]);
+  $("gain-plot").innerHTML = frame(Object.entries(names).map(([p, s]) => [(p - 3) / 7, s]), yt, "Frequency", "Gain",
+    path(f.map((v, i) => [x(v), y(sim[i])]), SIM) + path(f.map((v, i) => [x(v), y(hand[i])]), HAND, "7 5"));
+  hover($("gain-plot"), $("gain-read"), f.length, i => x(f[i]),
+    i => `${unit(f[i], "Hz")}: ${digits(hand[i])}× by hand, ${digits(sim[i])}× simulated`,
+    "Point at the plot to read values.");
+}
+
+function wavePlot(d) {
+  const t = d.wave.map(r => r[0] * 1e6), end = t.at(-1);
+  const vin = d.wave.map(r => (r[1] - d.wave[0][1]) * 1e3), vout = d.wave.map(r => (r[2] - d.wave[0][2]) * 1e3);
+  const peak = Math.max(...vin.map(Math.abs), ...vout.map(Math.abs));
+  const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].find(s => peak * 1.05 <= 3 * s) || 2000, max = 3 * step;
+  const x = v => X(v / end), y = v => Y((v + max) / (2 * max));
+  const yt = [-3, -2, -1, 0, 1, 2, 3].map(n => [(n + 3) / 6, String(n * step).replace("-", "−"), n === 0]);
+  $("wave-plot").innerHTML = frame([0, 1, 2, 3].map(n => [n / end, `${n} µs`]).filter(([p]) => p < 1.001), yt, "Time", "Change from bias, mV",
+    path(t.map((v, i) => [x(v), y(vin[i])]), INK) + path(t.map((v, i) => [x(v), y(vout[i])]), SIM));
+  hover($("wave-plot"), $("wave-read"), t.length, i => x(t[i]),
+    i => `${digits(t[i])} µs: input ${vin[i].toFixed(1)} mV, output ${vout[i].toFixed(1)} mV`.replaceAll("-", "−"),
+    "Point at the plot to read values.");
+}
+
+/* ---------- asking for a simulation ---------- */
+let latest = 0, timer;
+const live = on => document.querySelectorAll(".live").forEach(e => e.classList.toggle("stale", !on));
+
+function problem(text, details) {
+  const box = $("problem");
+  box.hidden = !text;
+  box.textContent = text || "";
+  if (details) {
+    const more = document.createElement("details"), pre = document.createElement("pre");
+    more.innerHTML = "<summary>Details</summary>"; pre.textContent = details;
+    more.append(pre); box.append(more);
+  }
+}
+
+async function run() {
+  const mine = ++latest, asked = {};
+  for (const id of FIELDS) {
+    const text = $(id).value.trim().replace(",", ".");
+    asked[id] = text === "" ? NaN : Number(text);
+    if (!isFinite(asked[id])) { live(false); return problem("Every value must be a number greater than zero."); }
+  }
+  document.querySelectorAll("[data-set]").forEach(b =>
+    b.setAttribute("aria-pressed", b.dataset.set === FIELDS.map(id => asked[id]).join()));
+  live(false);
+  let d;
+  try {
+    d = await (await fetch("design", { method: "POST", body: JSON.stringify(asked) })).json();
+  } catch { d = { error: "The app has stopped. Close this window and open it again." }; }
+  if (mine !== latest) return;                 // a newer request is on its way
+  if (d.error) return problem(d.error, d.details);
+  problem(""); show(d, asked); live(true);
+}
+
+$("inputs").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(run, 350); });
+$("inputs").addEventListener("submit", e => { e.preventDefault(); clearTimeout(timer); run(); });
+document.querySelectorAll("[data-set]").forEach(b => b.addEventListener("click", () => {
+  b.dataset.set.split(",").forEach((v, i) => { $(FIELDS[i]).value = v; });
+  clearTimeout(timer); run();
+}));
+new EventSource("alive");                      // tells the app this window is open
+run();
+</script>
+</body>
+</html>
