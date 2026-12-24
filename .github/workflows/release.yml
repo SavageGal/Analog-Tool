@@ -52,7 +52,7 @@ jobs:
     needs: build
     if: needs.build.outputs.new == 'true'
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8

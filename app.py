@@ -3,7 +3,7 @@
 Double-clicking the app runs this file. It starts a small web server that only
 this computer can reach, shows ui.html in its own window, and runs the
 simulations in amplifier.py, sizing.py, diffpair.py, opamp.py, filter.py, cascade.py,
-mirror.py, folded.py, corners.py and mismatch.py when the window asks.
+mirror.py, folded.py, reference.py, corners.py and mismatch.py when the window asks.
 It stops by itself when the window is closed.
 
 For development:  python app.py --no-window   (prints the address to open)
@@ -36,6 +36,7 @@ import mirror
 import mismatch
 import noise
 import opamp
+import reference
 import sizing
 import tolerance
 
@@ -247,7 +248,9 @@ class Handler(BaseHTTPRequestHandler):
                                      "cap", "load"),
                                     cascade.check_targets, cascade.run_chain),
                 f"/{TOKEN}/mirror": (("input", "output", "low", "within", "random", "cascode"),
-                                     mirror.check_targets, mirror.run_mirror)}
+                                     mirror.check_targets, mirror.run_mirror),
+                f"/{TOKEN}/reference": (("supply", "random", "load", "count"),
+                                        reference.check_targets, reference.run_reference)}
         if self.path not in jobs:
             return self.send(404, b"{}")
         names, check, run = jobs[self.path]
@@ -273,7 +276,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             tool = self.path.rsplit("/", 1)[1]
             with one_at_a_time:
-                if asked.get("everywhere") is True and tool in corners.TARGETS:
+                if asked.get("everywhere") is True and corners.TARGETS.get(tool):
                     with one_sweep:
                         result = corners.design_for_all(
                             tool, run, check, dict(zip(names, values)), extra)

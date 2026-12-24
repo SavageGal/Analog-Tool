@@ -22,12 +22,14 @@ from pathlib import Path
 import folded
 import mirror
 import noise
+import reference
 from amplifier import HERE, MODEL, NFET, PFET, VDD
 
 TITLES = {"design": "One-transistor amplifier, sized by hand", "size": "One-transistor amplifier",
           "pair": "Differential pair", "opamp": "Two-stage op-amp",
           "folded": "Folded-cascode op-amp", "filter": "Low-pass filter",
-          "chain": "Filter with several stages", "mirror": "Current mirror"}
+          "chain": "Filter with several stages", "mirror": "Current mirror",
+          "reference": "Bandgap voltage reference"}
 # What each page asks for: its name in the file, its label and its unit
 TARGETS = {
     "design": [("current", "Drain current", "uA"), ("width", "Transistor width", "um"),
@@ -50,6 +52,9 @@ TARGETS = {
                ("low", "Lowest output voltage", "V"), ("within", "Largest steady error", "%"),
                ("random", "Largest random error", "%"), ("cascode", "Circuit", "")]}
 TARGETS["folded"] = TARGETS["opamp"]
+TARGETS["reference"] = [("supply", "Supply current", "uA"),
+                        ("random", "Largest random error", "%"),
+                        ("load", "Load capacitor", "pF"), ("count", "PNPs in Q2", "")]
 # Choices that the page sends as numbers
 CHOICES = {"kind": ("Low-pass", "High-pass", "Band-pass"),
            "shape": ("Butterworth", "Bessel", "Chebyshev, 0.5 dB"),
@@ -57,6 +62,7 @@ CHOICES = {"kind": ("Low-pass", "High-pass", "Band-pass"),
 MODELS = ["nfet_01v8.spice", f"{NFET}__tt.corner.spice", f"{NFET}__tt.pm3.spice",
           "pfet_01v8_lvt.spice", f"{PFET}__tt.corner.spice", f"{PFET}__tt.pm3.spice",
           "LICENSE-SKY130.txt"]
+PNP_MODELS = ["sky130_fd_pr__pnp_05v5__tt.corner.spice", f"{reference.PNP}.model.spice"]
 
 
 class Problem(Exception):
@@ -155,7 +161,7 @@ def export(name, tool, asked, d, sim, checks, replace=False, changed=False):
         z.writestr(f"{name}/circuit.cir", circuit(name, tool, asked, d))
         z.writestr(f"{name}/report.html", report(name, tool, asked, d, sim, checks, changed))
         z.writestr(f"{name}/README.txt", ABOUT)
-        for model in MODELS:
+        for model in MODELS + (PNP_MODELS if tool == "reference" else []):
             z.write(HERE / "models" / model, f"{name}/models/{model}")
     return path if write(path, data.getvalue(), replace) else None
 
@@ -177,6 +183,8 @@ def circuit(name, tool, asked, d):
     """The circuit as a file that ngspice can run in any folder."""
     if tool == "mirror":
         return mirror_circuit(name, asked, d)
+    if tool == "reference":
+        return reference_circuit(name, d)
     kind = "size" if tool == "design" else tool
     if tool == "chain":
         out = f"out{len(d['stages'])}"
@@ -243,6 +251,30 @@ meas dc at_highest find current at={VDD}
 """
 
 
+def reference_circuit(name, d):
+    title = re.sub(r"[^\x20-\x7e]", "?", name)
+    lines = reference.circuit(d).replace('"../models/', '"models/')
+    return f"""* {title}: {TITLES["reference"]}
+* Made by the Analog Design Tool, https://github.com/SavageGal/Analog-Tool
+* Sizes are in micrometres. The transistors are typical, at 27 degrees.
+{lines}
+Vdd vdd 0 {VDD}
+Xref vdd out reference
+* Where to start looking for the normal state. See M9 to M11 for how a real one gets there.
+.nodeset v(out)=1.2
+.control
+op
+print v(out)
+dc temp {reference.COLD} {reference.HOT} 5
+meas dc coldest find v(out) at={reference.COLD}
+meas dc hottest find v(out) at={reference.HOT}
+meas dc highest max v(out)
+meas dc lowest min v(out)
+.endc
+.end
+"""
+
+
 # ---------------------------------------------------------------------- report
 
 def unit(x, u):
@@ -267,6 +299,14 @@ def results(tool, sim):
                 ("Largest steady error", f"{sim['error'] * 100:.2g} %"),
                 ("Stays within the target from", unit(sim["works"], "V")),
                 ("Output resistance", unit(sim["rout"], "Ω"))]
+    if tool == "reference":
+        return [("Voltage at 27 °C", f"{sim['vout']:.4f} V"),
+                ("Change from −40 to 125 °C", f"{sim['drift'] * 100:.2g} %"),
+                ("Change with the supply 10% off", f"{sim['line'] * 100:.2g} %"),
+                ("Works from a supply of", f"{sim['works']:.2f} V"),
+                ("Ready after switching on", unit(sim["start_time"], "s")),
+                ("Phase margin of the feedback", f"{sim['phase_margin']:.0f} degrees"),
+                ("Supply current", unit(sim["supply_current"], "A"))]
     gain = ("Voltage gain", f"{digits(sim['gain'])} V/V")
     if tool in ("design", "size"):
         return [gain, ("Bandwidth", unit(sim["bandwidth"], "Hz")),
@@ -338,6 +378,28 @@ def parts(tool, d):
                       ("Ibias", "Current for M5", unit(t["current"], "A"))] if t
                      else [("Vbias", "The cascodes' gate voltage", unit(d["bias"], "V"))])
         return rows + [("Iref", "Reference current", unit(d["current"], "A"))]
+    if tool == "reference":
+        t = reference.transistors(d)
+
+        def fet(names, what):
+            _, _, one, length = t[names.split(",")[0].lower()]
+            return names, what, size(one, length)
+
+        rows = [("Q1", "PNP, 3.4 × 3.4 µm", "1"), ("Q2", "The same PNPs in parallel", str(d["count"])),
+                ("R1", "Resistor", unit(d["r1"], "Ω")),
+                ("R2a, R2b", "Resistors, above the tap", unit(d["r2"] * (1 - d["tap"]), "Ω"))]
+        if d["tap"]:
+            rows.append(("R3a, R3b", "Resistors, below the tap", unit(d["r2"] * d["tap"], "Ω")))
+        return rows + [fet("M1, M2", "Pair, low-threshold PMOS"), fet("M3, M4", "Mirror, NMOS"),
+                       fet("M5", "Tail, low-threshold PMOS"), fet("M6", "Driver, NMOS"),
+                       fet("M7", "Output current source, low-threshold PMOS"),
+                       fet("M8", "Sets the currents of M5 and M7, low-threshold PMOS"),
+                       fet("M9", "Starting circuit, low-threshold PMOS"),
+                       fet("M10", "Starting circuit, NMOS"), fet("M11", "Starting circuit, NMOS"),
+                       ("RB", "Sets the current of M8", unit(d["bias_r"], "Ω")),
+                       ("CC", "Compensation capacitor", unit(d["cap"], "F")),
+                       ("RZ", "Series resistor", unit(d["zero"], "Ω")),
+                       ("CL", "Load capacitor", unit(d["load"], "F"))]
     if tool == "folded":
         def one(names, what, key):
             return names, what, size(d[key], d[key]["length"])
@@ -388,6 +450,10 @@ def lowest(found, where):
         else:
             value = "Fails in some conditions"
         rows.append((f"{label}, {where}", value))
+    volts = [r["vout"] for r in found if "works" in r and "ripple" in r]
+    if volts:
+        rows.append((f"Lowest and highest voltage, {where}",
+                     f"{min(volts):.3f} to {max(volts):.3f} V"))
     errors = [r["error"] for r in found if "error" in r]
     if errors:
         rows.append((f"Largest {'steady' if 'rout' in found[0] else 'gain'} error, {where}", f"{max(errors) * 100:.2g} %"))
@@ -402,7 +468,7 @@ def more_results(tool, checks):
     if "mismatch" in checks:
         spread = 3 * checks["mismatch"]["spread"]
         rows.append(("Random error that 997 of 1,000 circuits stay within", f"±{spread * 100:.2g} %")
-                    if tool == "mirror" else
+                    if tool in ("mirror", "reference") else
                     ("Offset that 997 of 1,000 circuits stay within", "±" + unit(spread, "V")))
     if "noise" in checks:
         found = checks["noise"]

@@ -30,6 +30,7 @@ import diffpair
 import folded
 import mirror
 import opamp
+import reference
 from amplifier import HERE, MODEL, NFET, PFET, PMODEL, conditions, run_spice
 from make_table import VCM
 
@@ -206,12 +207,29 @@ Vout{n} rest out{n} 0
 Hoffset{n} offset{n} one Vout{n} {1 / d["wanted"]:.6g}"""
 
 
+def reference_copy(d, n, z, rest):
+    """The bandgap reference. Its "offset" is how far the voltage is off, as a fraction.
+
+    The PNPs vary too, but ten times less than the op-amp, so they are all alike here."""
+    parts = []
+    for name, (nodes, kind, t, length) in reference.transistors(d).items():
+        nodes = " ".join(node if node in ("0", "vdd") else f"{node}_{n}"
+                         for node in nodes.split())
+        parts.append((f"{name}_{n}", nodes, kind, t, length, z.get(name, {})))
+    return parts, f"""{reference.passives(d, f"_{n}")}
+.nodeset v(vref_{n})={rest:.6g}
+Eoffset{n} offset{n} 0 vref_{n} rest {1 / rest:.6g}"""
+
+
 # For each tool: its circuit, and the kind of each transistor in it
 CIRCUITS = {"pair": (pair_copy, {"m1": NFET, "m2": NFET, "m3": PFET, "m4": PFET, "m5": NFET}),
             "opamp": (opamp_copy, {"m1": NFET, "m2": NFET, "m3": PFET, "m4": PFET,
                                    "m5": NFET, "m6": PFET, "m7": NFET}),
             "folded": (folded_copy, dict(folded.INSIDE)),
-            "mirror": (mirror_copy, {"m1": NFET, "m2": NFET, "m3": NFET, "m4": NFET})}
+            "mirror": (mirror_copy, {"m1": NFET, "m2": NFET, "m3": NFET, "m4": NFET}),
+            # not the starting circuit, which is off once the reference works
+            "reference": (reference_copy, {"m1": PFET, "m2": PFET, "m3": NFET, "m4": NFET,
+                                           "m5": PFET, "m6": NFET, "m7": PFET, "m8": PFET})}
 
 
 def offsets(tool, d, draws, rest):
@@ -222,22 +240,26 @@ def offsets(tool, d, draws, rest):
     def run(number):
         batch, name = batches[number], f"mismatch_{number}"
         if tool == "mirror":
-            reference, bias = [], f"Vdd vdd 0 {diffpair.VDD}\nVrest rest 0 {rest:.6g}\nVone one 0 -1"
+            shared, bias = [], f"Vdd vdd 0 {diffpair.VDD}\nVrest rest 0 {rest:.6g}\nVone one 0 -1"
             if d["cascode"]:
                 bias += f"\n{MODEL}\n{mirror.bias(d)}"
+        elif tool == "reference":
+            shared, bias = [], f"""{reference.PNP_MODEL}
+Vdd vdd 0 {diffpair.VDD}
+Vrest rest 0 {rest:.6g}"""
         else:
-            reference = [("ref", "ref ref 0 0", NFET, d["tail"], diffpair.TAIL_LENGTH, {})]
+            shared = [("ref", "ref ref 0 0", NFET, d["tail"], diffpair.TAIL_LENGTH, {})]
             bias = f"""Vdd vdd 0 {diffpair.VDD}
 Vcommon common 0 {VCM}
 Vrest rest 0 {rest:.6g}
 Iref vdd ref {d["tail_current"]:.6g}"""
         if tool == "folded":                # its references don't vary either
-            reference, bias = [], f"""Vdd vdd 0 {diffpair.VDD}
+            shared, bias = [], f"""Vdd vdd 0 {diffpair.VDD}
 Vcommon common 0 {VCM}
 {MODEL}
 {PMODEL}
 {folded.bias(d)}"""
-        text = netlist("* Random copies", [(reference, bias)] + [
+        text = netlist("* Random copies", [(shared, bias)] + [
             copy(d, n, {t: z.get(t, {}) for t in kinds}, rest) for n, z in enumerate(batch)],
             f""".control
 set wr_singlescale

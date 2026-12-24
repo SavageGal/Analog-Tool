@@ -1,5 +1,12 @@
 # Changes
 
+## 0.17.0
+
+- New page: design a voltage reference. It is a bandgap reference, and gives about 1.2 V that hardly changes with temperature.
+- See the two opposite changes that cancel, the lowest supply it works from, and how it starts up.
+- Includes 200 random copies, the hot, cold, fast and slow check, and parts that are off.
+- New guide on bandgap references, with an example to work out on paper.
+
 ## 0.16.0
 
 - New page: size a folded-cascode op-amp, which gets high gain from a single stage.

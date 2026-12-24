@@ -23,6 +23,7 @@ import mirror
 import mismatch
 import noise
 import opamp
+import reference
 import sizing
 
 CASES = {
@@ -37,7 +38,8 @@ CASES = {
     "chain": ({"kind": 2, "shape": 0, "order": 2, "cutoff": 0.1, "upper": 1, "within": 5,
                "cap": 1, "load": 1}, cascade.run_chain),
     "mirror": ({"input": 10, "output": 20, "low": 0.5, "within": 2, "random": 5, "cascode": 1},
-               mirror.run_mirror)}
+               mirror.run_mirror),
+    "reference": ({"supply": 20, "random": 5, "load": 5, "count": 8}, reference.run_reference)}
 
 
 class Designs(unittest.TestCase):
@@ -69,6 +71,11 @@ class Designs(unittest.TestCase):
                 found = self.run_exported(f"My {tool}")
                 if tool == "mirror":
                     self.assertAlmostEqual(found["output"] / sim["output"], 1, delta=0.002)
+                    continue
+                if tool == "reference":
+                    drift = (found["highest"] - found["lowest"]) / found["v(out)"]
+                    self.assertAlmostEqual(found["v(out)"], sim["vout"], delta=0.0005)
+                    self.assertAlmostEqual(drift, sim["drift"], delta=0.0002)
                     continue
                 self.assertAlmostEqual(found.get("v(out)", found.get("v(out2)")), sim["vout"], delta=0.002)
                 self.assertAlmostEqual(found["gain"] / sim["gain"], 1, delta=0.005)

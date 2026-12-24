@@ -193,6 +193,7 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
     <button type="button" role="tab" id="tab-pair" aria-controls="view-pair" aria-selected="false" tabindex="-1">Size a differential pair</button>
     <button type="button" role="tab" id="tab-opamp" aria-controls="view-opamp" aria-selected="false" tabindex="-1">Size an op-amp</button>
     <button type="button" role="tab" id="tab-folded" aria-controls="view-folded" aria-selected="false" tabindex="-1">Size a cascode op-amp</button>
+    <button type="button" role="tab" id="tab-reference" aria-controls="view-reference" aria-selected="false" tabindex="-1">Design a voltage reference</button>
     <button type="button" role="tab" id="tab-filter" aria-controls="view-filter" aria-selected="false" tabindex="-1">Design a filter</button>
     <button type="button" role="tab" id="tab-chain" aria-controls="view-chain" aria-selected="false" tabindex="-1">More filters</button>
     <button type="button" role="tab" id="tab-charts" aria-controls="view-charts" aria-selected="false" tabindex="-1">Transistor charts</button>
@@ -639,6 +640,86 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
       top feed both, and when the pair takes more, the stack gets less. The load is the only slow point, so it does the
       job of a compensation capacitor.</p>
     <ol id="k-steps"></ol>
+  </section>
+  </div>
+
+  <div id="view-reference" role="tabpanel" aria-labelledby="tab-reference" hidden>
+  <div class="problem" role="alert" hidden></div>
+  <div class="bench">
+    <form autocomplete="off">
+      <label>Supply current
+        <span class="field"><input id="v-supply" inputmode="decimal" value="20"><span>µA</span></span></label>
+      <label>Largest random error
+        <span class="field"><input id="v-random" inputmode="decimal" value="5"><span>%</span></span></label>
+      <label>Load capacitor
+        <span class="field"><input id="v-load" inputmode="decimal" value="5"><span>pF</span></span></label>
+      <label>PNPs in Q2
+        <span class="field"><select id="v-count"><option value="8">8</option><option value="15">15</option><option value="24">24</option></select></span></label>
+      <div class="try">
+        <h2>Try these</h2>
+        <button type="button" data-set="20,5,5,8">Starting design</button>
+        <button type="button" data-set="20,5,5,24">More PNPs</button>
+        <button type="button" data-set="100,2,5,8">Better matched</button>
+        <button type="button" data-set="5,10,5,8">Less current</button>
+        <button type="button" data-set="20,5,100,8">Heavy load</button>
+      </div>
+    </form>
+    <div class="schematic live"><svg viewBox="-10 0 540 500" role="img" aria-label="Bandgap reference: an op-amp drives two branches of resistors, one ending in a single PNP and the other in a resistor and several PNPs">
+      <g class="wire">
+        <path d="M150 50H440M260 50V72M150 50V74M370 50V74M150 134V214M370 134V214M150 170H236V152M370 170H284V152"/>
+        <path d="M260 72L208 152H312Z"/>
+        <path d="M150 74l9 5-18 10 18 10-18 10 18 10-18 10 9 5M370 74l9 5-18 10 18 10-18 10 18 10-18 10 9 5"/>
+        <g id="v-below"><path d="M150 214l9 5-18 10 18 10-18 10 18 10-18 10 9 5M370 214l9 5-18 10 18 10-18 10 18 10-18 10 9 5"/></g>
+        <path id="v-straight" d="M150 214V274M370 214V274"/>
+        <path d="M150 274V392M370 274V304M370 304l9 5-18 10 18 10-18 10 18 10-18 10 9 5V392"/>
+        <path d="M150 392L172 404M172 390V438M172 424L150 436V460M172 414H200V460M370 392L348 404M348 390V438M348 424L370 436V460M348 414H320V460M150 460H370M260 460V474M242 474H278M249 481H271M255 488H265"/>
+        <path d="M158 402l14 2-9-11M362 402l-14 2 9-11"/>
+      </g>
+      <g fill="#18241d"><circle cx="260" cy="50" r="4"/><circle cx="370" cy="50" r="4"/><circle cx="150" cy="170" r="4"/><circle cx="370" cy="170" r="4"/><circle cx="200" cy="460" r="4"/><circle cx="320" cy="460" r="4"/><circle cx="260" cy="460" r="4"/></g>
+      <circle cx="445" cy="50" r="5" fill="#e9f1e4" stroke="#18241d" stroke-width="2.2"/>
+      <text x="236" y="146" text-anchor="middle">+</text><text x="284" y="146" text-anchor="middle">−</text>
+      <text x="260" y="128" text-anchor="middle">Op-amp</text>
+      <text x="445" y="14" text-anchor="middle">Reference</text><text x="445" y="36" text-anchor="middle" class="value" id="v-out"></text>
+      <text x="132" y="100" text-anchor="end">R2, above</text><text x="132" y="122" text-anchor="end" class="value" id="v-above-a"></text>
+      <text x="388" y="100">R2, above</text><text x="388" y="122" class="value" id="v-above-b"></text>
+      <g id="v-tap"><text x="132" y="240" text-anchor="end">R2, below</text><text x="132" y="262" text-anchor="end" class="value" id="v-below-a"></text>
+      <text x="388" y="240">R2, below</text><text x="388" y="262" class="value" id="v-below-b"></text></g>
+      <text x="388" y="330">R1</text><text x="388" y="352" class="value" id="v-r1"></text>
+      <text x="134" y="408" text-anchor="end">Q1</text><text x="134" y="430" text-anchor="end" class="value">1 PNP</text>
+      <text x="386" y="408">Q2</text><text x="386" y="430" class="value" id="v-q2"></text>
+    </svg></div>
+    <section class="results live">
+      <h2>How steady is it?</h2>
+      <table>
+        <thead><tr><th scope="col">Result</th><th scope="col"><i class="key hand"></i>By hand</th>
+          <th scope="col"><i class="key sim"></i>Simulated</th></tr></thead>
+        <tbody id="v-rows"></tbody>
+      </table>
+      <p class="verdict" id="v-verdict" aria-live="polite"></p>
+    </section>
+  </div>
+  <div class="plots live">
+    <section class="plot"><h2>Two changes that cancel</h2>
+      <p class="legend"><span><i class="key" style="background:#18241d"></i>One PNP, and the scaled-up difference</span><span><i class="key hand"></i>Their sum</span></p>
+      <div id="v-parts-plot"></div><p class="readout" id="v-parts-read"></p></section>
+    <section class="plot"><h2>The voltage from cold to hot, close up</h2>
+      <p class="legend"><span><i class="key hand"></i>By hand</span><span><i class="key sim"></i>Simulated</span></p>
+      <div id="v-heat-plot"></div><p class="readout" id="v-heat-read"></p></section>
+    <section class="plot"><h2>The voltage at each supply voltage</h2>
+      <p class="legend"><span><i class="key sim"></i>Simulated</span></p>
+      <div id="v-supply-plot"></div><p class="readout" id="v-supply-read"></p></section>
+    <section class="plot"><h2>Switching it on</h2>
+      <p class="legend"><span><i class="key" style="background:#18241d"></i>Supply</span><span><i class="key sim"></i>Reference</span></p>
+      <div id="v-start-plot"></div><p class="readout" id="v-start-read"></p></section>
+  </div>
+  <section class="working live">
+    <h2>How the parts were found</h2>
+    <p>The voltage across a PNP falls as it warms up. The difference between two of them that carry the same current
+      rises instead. The op-amp makes both sides carry the same current, so that difference sits across R1. The same current
+      in R2 makes it about ten times larger, enough to cancel the fall.</p>
+    <ol id="v-steps"></ol>
+    <h2>The transistors inside</h2>
+    <table><thead><tr><th scope="col">Part</th><th scope="col">Size</th></tr></thead><tbody id="v-inside"></tbody></table>
   </section>
   </div>
 
@@ -1596,6 +1677,92 @@ function mirrorPlots(d, asked) {
   hover($("m-error-plot"), $("m-error-read"), seen.length, i => x(seen[i][0]), i => `${seen[i][0].toFixed(2)} V: ${digits(off(seen[i]), 2).replace("-", "−")}%`, rest);
 }
 
+/* ---------- the voltage reference ---------- */
+const volts = (x, n = 3) => `${x.toFixed(n)} V`;
+function showReference(d, asked) {
+  const c = d.chosen, s = d.sim;
+  if (!c) return d.best_random === null ? "No size works at this current. Try a different one."
+    : `The random error can only get down to about ${percent(d.best_random * 1.07)} here. Allow more, raise the supply current, or use more PNPs.`;
+  const above = unit(c.r2 * (1 - c.tap), "Ω"), below = unit(c.r2 * c.tap, "Ω");
+  const say = { out: volts(s.vout), "above-a": above, "above-b": above, "below-a": below, "below-b": below, r1: unit(c.r1, "Ω"), q2: `${c.count} PNPs` };
+  for (const [name, text] of Object.entries(say)) $("v-" + name).textContent = text;
+  for (const [name, on] of [["below", c.tap], ["tap", c.tap], ["straight", !c.tap]]) $("v-" + name).style.display = on ? "" : "none";
+  const line = (name, hand, sim) => `<tr><td>${name}</td><td>${hand}</td><td>${sim}</td></tr>`;
+  $("v-rows").innerHTML = line("Voltage at 27 °C", volts(c.vref), volts(s.vout)) +
+    line("Change, −40 to 125 °C", percent(c.drift), percent(s.drift)) +
+    line("Random error", `±${percent(3 * c.random)}`, "<small>See below</small>") +
+    line("Change with the supply 10% off", "", percent(s.line)) +
+    line("Works from a supply of", "", `${s.works.toFixed(2)} V`) +
+    line("Ripple that gets through, 1 Hz", "", percent(s.ripple)) +
+    line("Loop gain", digits(c.loop_gain), digits(s.loop_gain)) +
+    line("Phase margin", "", s.phase_margin === null ? "<small>none found</small>" : `${Math.round(s.phase_margin)}°`) +
+    line("Supply current", unit(c.supply_current, "A"), unit(s.supply_current, "A")) + line("Area, without resistors", "", `${digits(c.area)} µm²`);
+  $("v-verdict").textContent = `Heat and cold change it by only ${percent(s.drift)}, but chance can move it by ±${percent(3 * c.random)}. ` +
+    (3 * c.random > 0.02 ? "That is why accurate references are adjusted after they are made." : "Getting it this low takes large transistors, so accurate references are often adjusted after they are made instead.");
+  referenceSteps(c); referencePlots(d);
+}
+function referenceSteps(c) {
+  const m = x => `${digits(x * 1e3)} mV/°C`.replace("-", "−"), A = x => unit(x, "A"), um = (t, n = 1) => `${n * t.copies > 1 ? `${n * t.copies} × ` : ""}${digits(t.each)} / ${t.length} µm`;
+  $("v-steps").innerHTML = [
+    ["Share out the current", "Of every ten parts, one sets the bias, two feed the op-amp’s pair and seven go to the output. The two sides get four of those, and the driver takes the rest.",
+      `Each side: ${A(c.supply_current)} × 2/10 = <b>${A(c.branch)}</b>`],
+    ["R1 sets that current", "Q2 shares its current between several PNPs, so each has less and needs less voltage. R1 gets the difference, which physics fixes at kT/q × ln(N).",
+      `25.9 mV × ln(${c.count}) = ${mV(0.02587 * Math.log(c.count), 3)}. Simulated: ${mV(c.difference, 3)}<br>R1 = ${mV(c.difference, 3)} / ${A(c.branch)} = <b>${unit(c.r1, "Ω")}</b>`],
+    ["R2 makes the changes cancel", "The PNP’s voltage falls when it warms up, and the difference rises. R2 / R1 is how many times larger the rise has to be.",
+      `${m(-c.vbe_slope)} / ${m(c.difference_slope)} = ${digits(c.ratio)}<br>R2 = ${digits(c.ratio)} × ${unit(c.r1, "Ω")} = <b>${unit(c.hand_r2, "Ω")}</b>`],
+    ["Add the two", "The sum is always close to silicon’s bandgap voltage, which gives this circuit its name.",
+      `${volts(c.vbe)} + ${digits(c.ratio)} × ${mV(c.difference, 3)} = <b>${volts(c.vref)}</b>`],
+    ["Leave the op-amp enough voltage", c.tap ? "A hot PNP has only about 0.5 V, too little for the op-amp’s pair to work above its mirror. So the op-amp listens a little higher up R2, where the voltage is higher. That weakens what it hears."
+      : "Here the PNPs have enough voltage for the op-amp to listen to them directly, even when they are hot.",
+      `Tap: <b>${Math.round(c.tap * 100)}%</b> of the way up R2`],
+    ["The op-amp’s offset decides its size", "The op-amp hears only a small part of a change in the output, so its own offset reaches the output many times larger. Nothing else needs this much area.",
+      `Offset: 3 × ${mV(c.offset, 3)}, made ${digits(c.times)} times larger<br>3 × ${mV(c.offset, 3)} × ${digits(c.times)} / ${volts(c.vref)} = <b>${percent(3 * c.random)}</b>`],
+    ["Keep the feedback steady", "The capacitor makes the loop slow enough that the load and the pair’s own gates don’t delay it much.",
+      `C<sub>C</sub> = <b>${unit(c.cap, "F")}</b>`],
+    ["Trim R2", "The op-amp’s gain is limited, so its inputs are never quite equal, and that changes with temperature. The app simulates the circuit and corrects R2 until cold and hot give the same voltage.",
+      `R2: ${unit(c.hand_r2, "Ω")} becomes <b>${(c.r2 / 1e3).toFixed(c.r2 < 1e5 ? 2 : 1)} kΩ</b> (${c.r2 >= c.hand_r2 ? "+" : "−"}${percent(Math.abs(c.r2 / c.hand_r2 - 1))})`]
+  ].map(([t, why, sum]) => `<li><div><strong>${t}</strong><br>${why}</div><div class="sum">${sum}</div></li>`).join("");
+  const unitOf = { ...c.unit, length: 2 };
+  $("v-inside").innerHTML = [["Pair, PMOS, each", um(c.pair)], ["Mirror, NMOS, each", um(c.mirror)], ["Driver, NMOS", um(c.driver)],
+    ["Bias, PMOS", um(unitOf)], ["Tail, PMOS", um(unitOf, 2)], ["Output source, PMOS", um(unitOf, 7)],
+    ["Resistor that sets the bias current", unit(c.bias_r, "Ω")]].map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join("");
+}
+function referencePlots(d) {
+  const c = d.chosen, s = d.sim, g = d.curves, rest = "Point at the plot to read values.", deg = t => `${Math.round(t)} °C`.replace("-", "−");
+  const x = t => X((t + 40) / 165), xt = [-40, 0, 40, 80, 125].map(t => [(t + 40) / 165, String(t).replace("-", "−")]);
+  const y = v => Y(v / 1.4), k = c.curve, all = [0, .2, .4, .6, .8, 1, 1.2, 1.4].map(v => [v / 1.4, v.toFixed(1)]);
+  $("v-parts-plot").innerHTML = frame(xt, all, "Temperature, °C", "Voltage, V", [1, 2].map(n => path(k.map(p => [x(p[0]), y(p[n])]), INK)).join("") + path(k.map(p => [x(p[0]), y(p[3])]), HAND) +
+    `<text x="${x(-34)}" y="${y(k[1][1]) - 10}">One PNP</text><text x="${x(-34)}" y="${y(k[1][2]) + 22}">${digits(c.ratio)} × the difference</text>`);
+  hover($("v-parts-plot"), $("v-parts-read"), k.length, i => x(k[i][0]), i => `${deg(k[i][0])}: ${volts(k[i][1])} + ${volts(k[i][2])} = ${volts(k[i][3])}`, rest);
+  const h = g.heat, seen = [...h.map(p => p[1]), ...k.map(p => p[3])], step = .005, low = Math.floor(Math.min(...seen) / step) * step, n = Math.max(2, Math.ceil((Math.max(...seen) - low) / step - 1e-9)), z = v => Y((v - low) / (n * step));
+  $("v-heat-plot").innerHTML = frame(xt, Array.from({ length: n + 1 }, (_, i) => [i / n, (low + i * step).toFixed(3)]), "Temperature, °C", "Voltage, V",
+    path(k.map(p => [x(p[0]), z(p[3])]), HAND, "7 5") + path(h.map(p => [x(p[0]), z(p[1])]), SIM));
+  hover($("v-heat-plot"), $("v-heat-read"), h.length, i => x(h[i][0]), i => `${deg(h[i][0])}: ${volts(k[i][3], 4)} by hand, ${volts(h[i][1], 4)} simulated`, "The whole plot covers only a few hundredths of a volt.");
+  const v = g.supply, vx = q => X(q / 2);
+  $("v-supply-plot").innerHTML = frame([0, .4, .8, 1.2, 1.6, 2].map(q => [q / 2, q.toFixed(1)]), all, "Supply, V", "Reference, V",
+    `<path d="M${vx(s.works)} ${Y(0)}V${Y(1)}" stroke="${INK}" stroke-dasharray="3 5"/>` + path(v.map(p => [vx(p[0]), y(p[1])]), SIM));
+  hover($("v-supply-plot"), $("v-supply-read"), v.length, i => vx(v[i][0]), i => `${v[i][0].toFixed(2)} V supply: ${volts(v[i][1])}`, `The dotted line is ${s.works.toFixed(2)} V. Above it, the voltage stays within 1%.`);
+  const w = g.start, end = w.at(-1)[0], [tt, name] = timeTicks(end), tx = t => X(t / end), wy = q => Y(q / 2);
+  $("v-start-plot").innerHTML = frame(tt, [0, .5, 1, 1.5, 2].map(q => [q / 2, q.toFixed(1)]), `Time, ${name}`, "Voltage, V",
+    path(w.map(p => [tx(p[0]), wy(p[1])]), INK) + path(w.map(p => [tx(p[0]), wy(p[2])]), SIM));
+  hover($("v-start-plot"), $("v-start-read"), w.length, i => tx(w[i][0]), i => `${unit(w[i][0], "s")}: supply ${w[i][1].toFixed(2)} V, reference ${volts(w[i][2])}`,
+    `Within 1% after ${unit(s.start_time, "s")}.` + (s.highest > s.vout * 1.02 ? ` Before that it reaches ${s.highest.toFixed(2)} V.` : ""));
+}
+function luckyVolts(box, d, wanted, more) {
+  const c = d.chosen, all = 3 * more.spread, met = all * 100 <= wanted * 1.01, part = names => names.reduce((sum, n) => sum + more.parts[n] ** 2, 0) / more.spread ** 2;
+  histogram(box, more.offsets.map(q => q * 100), all * 100, "Error in the reference voltage, %", "%", percent(all));
+  const most = shareRows(box, [["Pair", c.pair.width * c.pair.length, part(["m1", "m2"])], ["Mirror", c.mirror.width * c.mirror.length, part(["m3", "m4"])],
+    ["Driver", c.driver.width * c.mirror.length, part(["m6"])], ["Current sources, together", c.unit.width * 20, part(["m5", "m7", "m8"])]]);
+  box.querySelector(".said").innerHTML = `Nearly all references come within <b>±${percent(all)}</b>, or ±${mV(all * d.sim.vout)}. <span class="${met ? "met" : "far"}">${met ? "That is within" : "✕ That is over"} your limit of ±${wanted}%.</span> By hand it was ±${percent(3 * c.random)}. ` +
+    `The op-amp’s ${most} matters most. The PNPs and resistors vary too, but the app doesn’t include that here.`;
+}
+function steadyEverywhere(box, d, rows, what) {      // the reference has no target here, so say how far it moves
+  const v = rows.map(q => q.vout ?? null), said = box.querySelector(".said");
+  if (v.includes(null)) { said.textContent = `The reference stops working in some of these ${what}.`; return; }
+  const low = Math.min(...v), high = Math.max(...v), far = Math.max(high / d.sim.vout - 1, 1 - low / d.sim.vout);
+  said.textContent = `Across all ${v.length} ${what}, the voltage stays between ${volts(low)} and ${volts(high)}. That is at most ${percent(far)} from the ${volts(d.sim.vout)} it was designed for.`;
+}
+
 /* ---------- heat, cold, fast and slow ---------- */
 const KINDS = { tt: "Typical", ff: "Fast", ss: "Slow", fs: "Slow NMOS, fast PMOS", sf: "Fast NMOS, slow PMOS" };
 const times = x => digits(x) + "×", hertz = x => unit(x, "Hz");
@@ -1617,6 +1784,8 @@ const NOTE = {
 CHECKS.folded = CHECKS.opamp;
 NOTE.chain = NOTE.filter;
 NOTE.folded = NOTE.pair;
+CHECKS.reference = () => [["voltage", "vout", null, volts], ["phase margin", "phase_margin", null, x => Math.round(x) + "°"]];
+NOTE.reference = "The supply, the resistors and the capacitor stay as designed here. The next check varies them.";
 NOTE.mirror = "The reference current and supply stay as designed here. A mirror copies whatever reference it gets, so an error there goes straight to the output.";
 const WHERE = "In heat and cold, with fast and slow transistors";
 const capital = text => text[0].toUpperCase() + text.slice(1);
@@ -1705,7 +1874,7 @@ function bandPlot(box, d, band) {
 function page(id, address, fields, draw) {
   const view = $(id), box = view.querySelector(".problem");
   let latest = 0, timer, extra = {}, again, chance, hiss, apart, shown = null;
-  const limit = view.querySelector("[data-optional]");
+  const limit = view.querySelector("[data-optional]"), lucky = address === "mirror" || address === "reference";
   if (CHECKS[address]) {
     view.querySelector(".try").insertAdjacentHTML("beforebegin", `<label class="check"><input type="checkbox">
       <span>Reach the targets everywhere</span><small>${WHERE}</small></label>`);
@@ -1729,21 +1898,24 @@ function page(id, address, fields, draw) {
         <table class="shares"><thead><tr><th scope="col">Source</th><th scope="col">Share of the total</th></tr></thead><tbody></tbody></table>
         <p class="verdict said" aria-live="polite"></p></section></div>`);
     hiss = view.querySelector(".hiss");
-    if (address === "mirror") {                 // it has no gain to compare noise with
-      apart.remove(); hiss.remove(); apart = hiss = null;
+    if (address === "mirror") { apart.remove(); apart = null; }
+    if (lucky) { hiss.remove(); hiss = null; }  // these have no gain to compare noise with
+    if (address === "reference") {              // no larger design would make it steadier
+      view.querySelector(".check").remove();
+      apart.querySelector(".note").textContent = "Limits: 10% for the supply and capacitor, and 15% for all the resistors together. The transistors are typical and at 27 °C here.";
     }
-    if (limit || address === "mirror") {
+    if (limit || lucky) {
       (hiss || again).insertAdjacentHTML("beforebegin", `<div class="plots chance stale">
         <section class="plot"><h2>What if matching transistors come out slightly different?</h2>
-          <p class="legend">200 copies of this design, each with its own random differences. ${address === "mirror" ? "The error is how far the output current is off." : "The offset is the input voltage it takes to balance the two sides."}</p>
+          <p class="legend">200 copies of this design, each with its own random differences. ${lucky ? `The error is how far the ${address === "mirror" ? "output current" : "voltage"} is off.` : "The offset is the input voltage it takes to balance the two sides."}</p>
           <div></div><p class="readout"></p></section>
-        <section><h2>Where does the ${address === "mirror" ? "error" : "offset"} come from?</h2>
+        <section><h2>Where does the ${lucky ? "error" : "offset"} come from?</h2>
           <table><thead><tr><th scope="col">Transistors</th><th scope="col">${address === "mirror" ? "Gate area" : "Area of each"}</th><th scope="col">Share of the spread</th></tr></thead><tbody></tbody></table>
           <p class="verdict said" aria-live="polite"></p></section></div>`);
       chance = view.querySelector(".chance");
     }
   }
-  const everywhere = () => !!again && view.querySelector(".check input").checked;
+  const tick = () => view.querySelector(".check input"), everywhere = () => !!tick()?.checked;
   const live = on => view.querySelectorAll(".live").forEach(e => e.classList.toggle("stale", !on));
 
   function problem(text, details) {
@@ -1772,13 +1944,13 @@ function page(id, address, fields, draw) {
       asked.offset = Number(small);
       if (!isFinite(asked.offset)) return problem("Every value must be a number greater than zero.");
     }
-    if (again) view.querySelector(".check small").textContent = everywhere() ? address === "chain" ? "Trying designs. This can take a minute or two." : "Trying designs. This can take a few seconds." : WHERE;
+    if (tick()) view.querySelector(".check small").textContent = everywhere() ? address === "chain" ? "Trying designs. This can take a minute or two." : "Trying designs. This can take a few seconds." : WHERE;
     let d;
     try {
       d = await (await fetch(address, { method: "POST", body: JSON.stringify({ ...asked, ...extra, everywhere: everywhere() }) })).json();
     } catch { d = { error: "The app has stopped. Close this window and open it again." }; }
     if (mine !== latest) return;               // a newer request is on its way
-    if (again) view.querySelector(".check small").textContent = WHERE;
+    if (tick()) view.querySelector(".check small").textContent = WHERE;
     if (d.error) return problem(d.error, d.details);
     const trouble = draw(d, { ...asked, ...d.aim });
     problem(trouble); live(!trouble);
@@ -1795,7 +1967,7 @@ function page(id, address, fields, draw) {
     if (chance) {
       const more = await check("mismatch");
       if (!more) return;
-      (address === "mirror" ? showLuck : showChance)(chance, d, address === "mirror" ? asked.random : asked.offset, more);
+      ({ mirror: showLuck, reference: luckyVolts }[address] || showChance)(chance, d, lucky ? asked.random : asked.offset, more);
       chance.classList.remove("stale");
     }
     if (hiss) {
@@ -1810,11 +1982,13 @@ function page(id, address, fields, draw) {
       d.rows = more.rows;
     }
     showEverywhere(again, address, d, asked);
+    if (address === "reference") steadyEverywhere(again, d, d.rows, "combinations");
     again.classList.remove("stale");
     if (!apart) return;
     const more = await check("tolerance");
     if (!more) return;
     showApart(apart, address, d, asked, more);
+    if (address === "reference") steadyEverywhere(apart, d, [...more.rows, ...more.mixes], "cases");
     apart.classList.remove("stale");
   }
   function set(values, small = "") {
@@ -1832,7 +2006,7 @@ function page(id, address, fields, draw) {
     restore(d) {
       for (const [name, input] of Object.entries(fields)) $(input).value = d.targets[name];
       if (limit) limit.value = d.offset || "";
-      if (again) view.querySelector(".check input").checked = d.everywhere;
+      if (tick()) tick().checked = d.everywhere;
       extra = d.length ? { length: d.length } : {}; run();
     } };
   return api;
@@ -1842,6 +2016,7 @@ const sizing = page("view-size", "size", { gain: "t-gain", bandwidth: "t-bandwid
 const byHand = page("view-hand", "design", { current: "current", width: "width", length: "length", load: "load" }, show);
 
 const pairs = page("view-pair", "pair", { gain: "p-gain", speed: "p-speed", load: "p-load", gmid: "p-gmid" }, showPair);
+const references = page("view-reference", "reference", { supply: "v-supply", random: "v-random", load: "v-load", count: "v-count" }, showReference);
 const mirrors = page("view-mirror", "mirror", { input: "m-input", output: "m-output", low: "m-low", within: "m-within", random: "m-random", cascode: "m-cascode" }, showMirror);
 const opamps = page("view-opamp", "opamp", { gain: "o-gain", speed: "o-speed", load: "o-load", margin: "o-margin", gmid: "o-gmid" }, showOpamp);
 const foldeds = page("view-folded", "folded", { gain: "k-gain", speed: "k-speed", load: "k-load", margin: "k-margin", gmid: "k-gmid" }, showFolded);
@@ -1953,6 +2128,7 @@ const TABS = { size: [sizing, ...AMPLIFIER], hand: [byHand, ...AMPLIFIER],
   pair: [pairs, "Differential pair", "Amplifies the difference between two inputs. 1.8 V supply."],
   opamp: [opamps, "Two-stage op-amp", "A differential pair followed by a second amplifier. 1.8 V supply."],
   folded: [foldeds, "Folded-cascode op-amp", "Gets high gain from a single stage. 1.8 V supply."],
+  reference: [references, "Bandgap voltage reference", "A voltage that hardly changes with temperature. 1.8 V supply."],
   filter: [filters, "Low-pass filter", "Keeps slow signals and removes fast ones. 1.8 V supply."],
   chain: [chains, "Filters with several stages", "Low-pass, high-pass and band-pass filters with a known shape. 1.8 V supply."],
   charts: [chartsPage, "Transistor charts", "What one transistor offers, before you build a circuit with it."] };
@@ -2065,6 +2241,7 @@ function suggest() {
   const v = TABS[now][0].values(), title = TABS[now][1];
   $("keep-name").placeholder = title + { size: ` ${v.gain}x ${v.bandwidth} MHz`, hand: ` ${v.current} uA ${v.width} by ${v.length} um`,
     mirror: ` ${v.input} to ${v.output} uA`, pair: ` ${v.gain}x ${v.speed} MHz`, opamp: ` ${v.gain}x ${v.speed} MHz`, folded: ` ${v.gain}x ${v.speed} MHz`, filter: ` ${v.cutoff} MHz Q ${v.q}`,
+    reference: ` ${v.supply} uA ${v.random} percent`,
     chain: ` ${LOOK[v.shape]} ${["low-pass", "high-pass", "band-pass"][v.kind]} ${v.cutoff} MHz` }[now] || "";
 }
 function keepSay(text) { $("keep-said").textContent = text; replacing = ""; }

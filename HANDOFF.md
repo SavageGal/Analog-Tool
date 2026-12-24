@@ -1,15 +1,15 @@
 # Handoff
 
-Updated for version 0.16.0, 24 December 2026. Update this file with every build.
+Updated for version 0.17.0, 24 December 2026. Update this file with every build.
 
 ## Where things stand
 
 - **Goal:** an efficient Windows app for learning and doing analog circuit design,
   which anyone can download.
-- **Latest build:** 0.16.0 adds a folded-cascode op-amp. Since 0.4.0, GitHub tests each version on
+- **Latest build:** 0.17.0 adds a bandgap voltage reference. Since 0.4.0, GitHub tests each version on
   real Windows and publishes it by itself.
-- **Next:** the list of gaps found by comparing other tools is finished. Ask Shefalika what to build next. Ideas: changing sizes on the
-  cascode op-amp and mirror pages, a filter that uses the cascode op-amp, a voltage reference.
+- **Next:** the voltage reference that Shefalika asked for is done. Ask Shefalika what to build next. Ideas: changing sizes on the
+  cascode op-amp and mirror pages, a filter that uses the cascode op-amp, a noise target.
 
 | Step | What | State |
 |---|---|---|
@@ -30,6 +30,7 @@ Updated for version 0.16.0, 24 December 2026. Update this file with every build.
 | 12 | More filters: high-pass, band-pass, higher orders, named shapes | Done, 0.14.0 |
 | 13 | Current mirror, simple and cascode | Done, 0.15.0 |
 | 14 | Folded-cascode op-amp | Done, 0.16.0 |
+| 15 | Voltage reference | Done, 0.17.0 |
 
 ## How it works
 
@@ -77,6 +78,15 @@ supply, with 0.25 V across them (`ROOM` in `make_table.py`). `top_n` and `top_p`
 op-amp's normal output, 1.1 V. The speed sets the current, so the app only searches the lengths and the outer transistors'
 gm/ID, about 9,000 combinations in half a second, and keeps the smallest. The currents come from ideal references, which
 are set a little higher than their copies to make up for the lower voltage across the copies.
+
+For the voltage reference, `reference.py` designs a bandgap: one PNP against 8, 15 or 24, with an op-amp that drives both sides.
+It measures the PNP in ngspice first, because the sum depends on fractions of a millivolt. The op-amp's offset reaches the output
+10 to 20 times larger, so the allowed random error decides its area. Its inputs are taken part-way up R2, because a hot PNP leaves the
+pair too little voltage. The op-amp's gain is only 25 to 100, as R2 loads it, so `trim` simulates the circuit and
+corrects R2 until cold and hot give the same voltage. At 0 V the circuit also balances, so M9 to M11 pull it out of that state.
+`test_reference.py` checks this with large offsets. The page has no noise check and no "Reach the targets everywhere", because the
+voltage barely moves. The PNP model has no random differences here, so the page says that they are left out.
+In `simulate`, `tran` must come last: ngspice gets the PNPs wrong in a dc sweep that follows one.
 
 After each design, the page asks for `/everywhere`. `corners.py` then simulates the same design
 with SKY130's tt, ff, ss, fs and sf models at -40, 27 and 125 degrees. `amplifier.conditions`
@@ -142,7 +152,7 @@ version back, don't push the new `VERSION` yet.
 
 ## Testing
 
-Run `test_sizing.py`, `test_diffpair.py`, `test_opamp.py`, `test_filter.py`, `test_cascade.py`, `test_mirror.py`, `test_folded.py`,
+Run `test_sizing.py`, `test_diffpair.py`, `test_opamp.py`, `test_filter.py`, `test_cascade.py`, `test_mirror.py`, `test_folded.py`, `test_reference.py`,
 `test_corners.py`, `test_mismatch.py`, `test_noise.py`, `test_designs.py`, `test_charts.py`,
 `test_change.py` and `test_tolerance.py` first. The first four size 20 to 25
 random targets and simulate every one.
@@ -152,7 +162,7 @@ Then install the build. On the sizing page, the first design should be 9.45 um b
 8.51 simulated. On the differential pair page, the first design should have a pair of
 1.31 um by 0.35 um, a mirror of 5.38 um by 3 um and a simulated gain of about 59.4. Nearly all copies should have an offset within 32 mV, and the noise should add up to about 296 uV. On the op-amp page, it should have a driver of 15.0 um by
 0.7 um, a gain of about 1180 and a phase margin of about 65 degrees. On the filter page, it should have two
-resistors of 113 kohm and a simulated error of about 3.4%. Save a design, open it again, and export it. Then try the other buttons, an impossible width such as 200, and
+resistors of 113 kohm and a simulated error of about 3.4%. On the reference page, it should give about 1.232 V, with a change of about 0.32% from cold to hot. Save a design, open it again, and export it. Then try the other buttons, an impossible width such as 200, and
 closing the window (`pythonw.exe` should be gone from Task Manager after a few
 seconds).
 

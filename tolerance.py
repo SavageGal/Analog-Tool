@@ -30,7 +30,8 @@ PARTS = {"size": ("supply", "reference", "resistor"),
          "opamp": ("supply", "reference", "resistor", "capacitor"),
          "folded": ("supply", "reference"),
          "filter": ("supply", "reference", "resistor", "capacitor"),
-         "chain": ("supply", "reference", "resistor", "capacitor")}
+         "chain": ("supply", "reference", "resistor", "capacitor"),
+         "reference": ("supply", "resistor", "capacitor")}
 
 
 def off(tool, d, scale):
@@ -40,6 +41,9 @@ def off(tool, d, scale):
         return {**d, "current": d["current"] * current, "rd": d["rd"] * r}
     if tool == "pair":
         return {**d, "tail_current": d["tail_current"] * current}
+    if tool == "reference":                 # it makes its own current, with resistors
+        return {**d, **{key: d[key] * r for key in ("r1", "r2", "bias_r", "zero")},
+                "cap": d["cap"] * c}
     if tool == "folded":                    # all its currents come from one reference
         return {**d, **{key: d[key] * current for key in ("tail_reference", "source_reference")},
                 **{key: {**d[key], "current": d[key]["current"] * current}
@@ -99,13 +103,15 @@ def main():
     import diffpair
     import folded
     import opamp
+    import reference
     import sizing
     start = {"size": lambda: sizing.run_sizing(10, 20, 1),
              "pair": lambda: diffpair.run_pair(40, 10, 1, 15),
              "opamp": lambda: opamp.run_opamp(1000, 10, 1, 60, 15),
              "folded": lambda: folded.run_folded(1000, 10, 1, 60, 15),
              "filter": lambda: lowpass.run_filter(1, 0.707, 1, 1, 5),
-             "chain": lambda: cascade.run_chain(0, 0, 4, 0.1, 1, 5, 1, 1)}
+             "chain": lambda: cascade.run_chain(0, 0, 4, 0.1, 1, 5, 1, 1),
+             "reference": lambda: reference.run_reference(20, 5, 5, 8)}
     parser = argparse.ArgumentParser(description="Check the starting design of a tool.")
     parser.add_argument("--tool", choices=PARTS, default="opamp")
     tool = parser.parse_args().tool
@@ -113,7 +119,8 @@ def main():
     keys = {"size": ("gain", "bandwidth"), "pair": ("gain", "speed"),
             "opamp": ("gain", "speed", "phase_margin"),
             "folded": ("gain", "speed", "phase_margin"), "filter": ("half_power", "error"),
-            "chain": ("high_edge", "error")}[tool]
+            "chain": ("high_edge", "error"),
+            "reference": ("vout", "drift")}[tool]
     print(f"{'':36}" + "".join(f"{key:>14}" for key in keys))
     for row in found["rows"] + found["mixes"]:
         name = ", ".join(f"{part[:9]} {x:+.0%}" for part, x in row["off"].items())

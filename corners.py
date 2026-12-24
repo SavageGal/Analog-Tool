@@ -23,6 +23,7 @@ import filter as lowpass
 import folded
 import mirror
 import opamp
+import reference
 from amplifier import MODEL, NFET, VDD, SpiceError, conditions, corner, run_spice
 
 # SKY130's names. In these model files "fs" has slow NMOS and fast PMOS, and "sf" the
@@ -75,7 +76,8 @@ SIMULATE = {"size": amplifier,
             "folded": lambda d, load_c: folded.simulate(d, load_c)[0],
             "filter": lambda d, load_c: lowpass.simulate(d, load_c)[0],
             "chain": lambda d, load_c: cascade.simulate(d, load_c)[0],
-            "mirror": lambda d, load_c: mirror.simulate(d)[0]}
+            "mirror": lambda d, load_c: mirror.simulate(d)[0],
+            "reference": lambda d, load_c: reference.simulate(d)[0]}
 
 
 def sweep(tool, design, load):
@@ -108,7 +110,8 @@ TARGETS = {"size": [("gain", "gain", 1), ("bandwidth", "bandwidth", 1e6)],
            "folded": [("gain", "gain", 1), ("speed", "speed", 1e6),
                       ("margin", "phase_margin", 1)],
            "filter": [("within", "error", 0.01)], "chain": [("within", "error", 0.01)],
-           "mirror": [("within", "error", 0.01)]}
+           "mirror": [("within", "error", 0.01)],
+           "reference": []}              # it has no target that a larger design could reach
 TRIES = 8
 CLOSE = 0.995                           # near enough to count as reached
 
