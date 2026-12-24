@@ -48,6 +48,47 @@ through 2.8%. Up there the op-amp is too slow to hold its output still, so the s
 through C1 straight to the output. If you need to remove signals that far up, you need a
 faster op-amp than the accuracy alone asks for.
 
+## A cascode op-amp instead
+
+The page can also build the filter with the folded cascode from step 14. That op-amp has no output stage. It pushes a
+current out, and gm says how much for each volt between its inputs.
+
+The filter's resistors take part of that current. So the accuracy no longer sets a speed, but a gm that is large
+compared with 1/R. Try it on paper, with the same targets as above:
+
+1. The resistors are 113 kohm. What is 1/R?
+2. The app finds that gm has to be about 58 times larger. What is gm?
+3. The input pair has a gm/ID of 15. How much current does each side need?
+4. The fold carries 1.2 times as much current as the pair, so the supply gives 2 x (1 + 1.2) times the current of one
+   side. How much is that?
+
+<details>
+<summary>Answers</summary>
+
+1. 1 / 113 kohm = 8.9 uS.
+2. 58.2 x 8.9 uS = 517 uS.
+3. 517 uS / 15 = 34.5 uA.
+4. 4.4 x 34.5 uA = 152 uA. The two-stage op-amp needs about 30 uA.
+
+</details>
+
+Simulating both filters gives this:
+
+| | Two-stage | Cascode |
+|---|---|---|
+| Largest error below the cutoff | 3.4% | 3.3% |
+| Gain at 10 times the cutoff (perfect: 1%) | 2.8% | 0.85% |
+| Overshoot after a step (perfect: 4.3%) | 6.8% | 4.1% |
+| Noise at the output | 569 uV | 250 uV |
+| Power, with the references | 61 uW | 699 uW |
+
+So the cascode is worth its power when little may leak through above the cutoff. It is usually quieter too, but not always.
+Far enough above the cutoff, it leaks as well.
+
+**It has to stay stable.** Only a capacitor at its output slows a cascode op-amp down. Inside the filter, the resistors
+hide the larger capacitor from it, so it is faster than on its own and could start to oscillate. The app works out the
+phase margin in the filter, and adds a capacitor from the output to ground when it would be under 45 degrees.
+
 ## Things to try in the app
 
 1. Choose **More accurate**. How much more current does the op-amp take? What happens to the
@@ -56,3 +97,6 @@ faster op-amp than the accuracy alone asks for.
    Look at step 1 on the page: which capacitor made its job harder?
 3. Change the smaller capacitor from 1 pF to 0.2 pF. What happens to the power and the
    resistors? Resistors that large take a lot of space on a chip and add noise.
+4. Choose **Cascode op-amp**, then change the smaller capacitor to 0.2 pF. The resistors get larger. What happens to the gm it
+   needs, and to the power?
+5. Choose **Cascode op-amp**, then change the smaller capacitor to 2 pF and the load to 0.05 pF. Which part appears in the circuit, and why?

@@ -58,6 +58,18 @@ are too slow there to hold their outputs still, so a little of the signal slips 
 
 </details>
 
+## Cascode op-amps
+
+Under **Op-amps inside** you can choose cascode op-amps, which step 4c explains. Each stage then loads the one before
+it with resistors or capacitors that the op-amp has to push current through.
+
+For a low-pass filter of order 4 at 100 kHz, they let through about 1 / 39,000 at 1 MHz, where the two-stage op-amps let through 1 / 6,000.
+A perfect filter lets through 1 / 10,000. The power goes up to 667 uW.
+
+A high-pass stage has a catch. The op-amp's input has some capacitance, which takes part of the signal away. In a low-pass stage
+the app hides it inside the smaller capacitor, but a high-pass stage has no capacitor there. A larger op-amp follows its
+input better, but it also has a larger input. So there is a best size, and some accurate filters can't be made this way.
+
 ## Things to try
 
 1. Choose **Sharpest corner** and look at the power. It is over 100 times more than **Two stages** needs. One of its stages has a Q of 2.9,
@@ -65,6 +77,7 @@ are too slow there to hold their outputs still, so a little of the signal slips 
 2. Then choose **Cleanest step**. It has no sharp stage, so it needs the least power of the three.
 3. Look at **What if the other parts are off?** The resistors and capacitors move the edges by up to 30%. A steeper filter
    doesn't help with that.
-4. Open the op-amp of one stage to see how it was sized.
+4. Choose **Cascode op-amps**. Which stage gets an added capacitor?
+5. Open the op-amp of one stage to see how it was sized.
 
 From the command line, `python cascade.py --help` shows the same choices.

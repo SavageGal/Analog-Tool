@@ -57,7 +57,8 @@ Both starting designs have the same targets, and both take about 20 µA, not cou
 The load is the only slow point in the folded cascode. More of it makes the op-amp slower, but steadier. In the
 two-stage op-amp, the load slows the second stage, and that uses up the phase margin.
 
-It has two weaknesses. It can't drive a resistor, because that would undo the high output resistance. And it needs
+It has two weaknesses. It drives resistors badly, because they undo the high output resistance. It can still work inside a
+filter, but it takes far more current there, as [step 4c](step-4c-active-filter.md) shows. And it needs
 more gate voltages: the four reference transistors take about as much current again. On a real chip, many
 circuits would share them.
 

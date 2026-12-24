@@ -34,8 +34,10 @@ PARTS = {"size": ("supply", "reference", "resistor"),
          "reference": ("supply", "resistor", "capacitor")}
 
 
-def off(tool, d, scale):
-    """The design with each part multiplied by its number in `scale`. Not the supply."""
+def off(tool, d, scale, amp=None):
+    """The design with each part multiplied by its number in `scale`. Not the supply. `amp`
+    is the kind of op-amp in a stage of a filter."""
+    amp = amp or d.get("amp")
     current, r, c = (scale.get(part, 1) for part in ("reference", "resistor", "capacitor"))
     if tool == "size":
         return {**d, "current": d["current"] * current, "rd": d["rd"] * r}
@@ -52,11 +54,11 @@ def off(tool, d, scale):
         return {**d, "tail_current": d["tail_current"] * current,
                 "resistor": d["resistor"] * r, "cap": d["cap"] * c}
     if tool == "chain":
-        return {**d, "stages": [off("stage", stage, scale) for stage in d["stages"]]}
+        return {**d, "stages": [off("stage", stage, scale, d["amp"]) for stage in d["stages"]]}
     resistors = {key: d[key] * r for key in ("r", "r1", "r2") if key in d}
     # The input of the op-amp is part of C2, but it is made of transistors
-    return {**d, **resistors, "opamp": off("opamp", d["opamp"], scale),
-            "c1": d["c1"] * c, "c2": (d["c2"] - d["input_c"]) * c + d["input_c"]}
+    return {**d, **resistors, "opamp": off(amp, d["opamp"], scale),
+            "c1": d["c1"] * c, "hold": d["hold"] * c, "c2": (d["c2"] - d["input_c"]) * c + d["input_c"]}
 
 
 def sweep(tool, d, load):

@@ -52,12 +52,12 @@ class Cascade(unittest.TestCase):
     def test_random_targets(self):
         random.seed(3)
         checked = 0
-        while checked < 6:
+        while checked < 9:
             kind = checked % 3
             shape, order = random.randrange(3), random.choice((2, 4, 6) if kind < 2 else (2, 4))
             cutoff = 10 ** random.uniform(-2, -0.5)             # MHz
             asked = (kind, shape, order, cutoff, cutoff * random.uniform(4, 20),
-                     random.uniform(3, 10), 10 ** random.uniform(0, 0.7), 1)
+                     random.uniform(3, 10), 10 ** random.uniform(0, 0.7), 1, int(checked >= 6))
             if cascade.check_targets(*asked):
                 continue
             r = cascade.run_chain(*asked)
@@ -73,10 +73,10 @@ class Cascade(unittest.TestCase):
             checked += 1
 
     def test_limits(self):
-        good = (0, 0, 4, 0.1, 1, 5, 1, 1)
+        good = (0, 0, 4, 0.1, 1, 5, 1, 1, 0)
         self.assertIsNone(cascade.check_targets(*good))
         for place, bad in ((0, 3), (1, 0.5), (2, 3), (3, 0), (5, 0.5), (6, 0.01),
-                           (7, float("nan"))):
+                           (7, float("nan")), (8, 2)):
             asked = list(good)
             asked[place] = bad
             self.assertIsNotNone(cascade.check_targets(*asked))

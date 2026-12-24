@@ -43,11 +43,11 @@ TARGETS = {
               ("gmid", "gm/ID of the pair", "per volt")],
     "filter": [("cutoff", "Cutoff", "MHz"), ("q", "Sharpness, Q", ""),
                ("cap", "Smaller capacitor", "pF"), ("load", "Load capacitor", "pF"),
-               ("within", "Largest gain error", "%")],
+               ("within", "Largest gain error", "%"), ("amp", "Op-amp inside", "")],
     "chain": [("kind", "Kind", ""), ("shape", "Shape", ""), ("order", "Order", ""),
               ("cutoff", "Cutoff, or lower edge", "MHz"), ("upper", "Upper edge", "MHz"),
               ("within", "Largest gain error", "%"), ("cap", "Smallest capacitor", "pF"),
-              ("load", "Load capacitor", "pF")],
+              ("load", "Load capacitor", "pF"), ("amp", "Op-amps inside", "")],
     "mirror": [("input", "Reference current", "uA"), ("output", "Output current", "uA"),
                ("low", "Lowest output voltage", "V"), ("within", "Largest steady error", "%"),
                ("random", "Largest random error", "%"), ("cascode", "Circuit", "")]}
@@ -58,7 +58,8 @@ TARGETS["reference"] = [("supply", "Supply current", "uA"),
 # Choices that the page sends as numbers
 CHOICES = {"kind": ("Low-pass", "High-pass", "Band-pass"),
            "shape": ("Butterworth", "Bessel", "Chebyshev, 0.5 dB"),
-           "cascode": ("Simple", "Cascode")}
+           "cascode": ("Simple", "Cascode"), "amp": ("Two-stage", "Cascode")}
+OLDER = {"amp": 0}                      # what designs saved by older versions leave out
 MODELS = ["nfet_01v8.spice", f"{NFET}__tt.corner.spice", f"{NFET}__tt.pm3.spice",
           "pfet_01v8_lvt.spice", f"{PFET}__tt.corner.spice", f"{PFET}__tt.pm3.spice",
           "LICENSE-SKY130.txt"]
@@ -133,7 +134,8 @@ def saved():
     for path in folder().glob("*.json"):
         try:
             d = json.loads(path.read_text(encoding="utf-8"))
-            targets = {key: number(d["targets"][key]) for key, _, _ in TARGETS[d["tool"]]}
+            targets = {key: number({**OLDER, **d["targets"]}[key])
+                       for key, _, _ in TARGETS[d["tool"]]}
             more = {key: number(d[key]) for key in ("offset", "noise", "length") if key in d}
             found.append((path.stat().st_mtime, {
                 "name": path.stem, "tool": d["tool"], "title": TITLES[d["tool"]],
@@ -353,7 +355,9 @@ def parts(tool, d):
     if tool == "filter":
         return [("R1, R2", "Resistors", unit(d["r"], "Ω")), ("C1", "Capacitor", unit(d["c1"], "F")),
                 ("C2", "Capacitor, less the op-amp's input", unit(d["c2"] - d["input_c"], "F")),
-                *parts("opamp", d["opamp"])]
+                *([("CH", "Capacitor that keeps the op-amp stable", unit(d["hold"], "F"))]
+                  if d["hold"] else []),
+                *parts(d["amp"], d["opamp"])]
     if tool == "chain":
         rows = []
         for n, s in enumerate(d["stages"], 1):
@@ -363,8 +367,11 @@ def parts(tool, d):
                      (f"R{n}b", "Resistor", unit(s["r2"], "Ω")),
                      (f"C{n}a", "Capacitor", unit(s["c1"], "F")),
                      (f"C{n}b", "Capacitor", unit(s["c2"] - s["input_c"], "F"))]
+            if s["hold"]:
+                rows.append((f"CH{n}", "Capacitor that keeps the op-amp stable",
+                             unit(s["hold"], "F")))
             rows += [(f"{names} in opamp{n}", what, value)
-                     for names, what, value in parts("opamp", s["opamp"])]
+                     for names, what, value in parts(d["amp"], s["opamp"])]
         return rows
     if tool == "mirror":
         many = lambda t, n: {**t, "copies": n}

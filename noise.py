@@ -44,6 +44,9 @@ GROUPS = {
 GROUPS["chain"] = ("Vin", {"Resistors": ["r1", "r2"], "Op-amps’ pairs": ["m1", "m2"],
                            "Op-amps’ mirrors": ["m3", "m4"],
                            "Rest of the op-amps": ["m5", "m6", "m7", "m8", "rz"]})
+# The parts of a cascode op-amp, when a filter has that one
+CASCODE_PARTS = {"pair": ["m1", "m2"], "mirror": ["m10", "m11"],
+                 "Rest": ["m3", "m4", "m5", "m6", "m7", "m8", "m9", "m12", "m13", "m14", "m15"]}
 PMOS = {"m3", "m4"}                         # and m6 in the op-amp
 
 
@@ -71,21 +74,36 @@ Cback back 0 1""", "xopen."
     return f"{maker.circuit(d, load_c)}\nVin in 0 dc {VCM} ac 1", "xamp."
 
 
+def groups_of(tool, d):
+    """The input source, and the groups of parts for this design."""
+    source, groups = GROUPS[tool]
+    if d.get("amp") == "folded":
+        groups = {name: next((parts for word, parts in CASCODE_PARTS.items() if word in name),
+                             parts) for name, parts in groups.items()}
+    return source, groups
+
+
+def cascode_name(part, inside, outside):
+    """What ngspice calls a transistor of a cascode op-amp. m12 to m15 are outside it."""
+    kind = dict(folded.INSIDE, m12=NFET, m13=PFET, m14=PFET, m15=NFET)[part]
+    where = f"x{part}{outside}" if int(part[1:]) > 11 else f"{inside}x{part}"
+    return f"onoise.m.{where}.m{kind}"
+
+
 def simulate(tool, d, load_c, top):
     """[frequency, total, one column for each group] in V^2/Hz, and the flicker part."""
-    source, groups = GROUPS[tool]
+    source, groups = groups_of(tool, d)
     lines, inside = circuit(tool, d, load_c)
     columns = ["onoise_spectrum", "inoise_spectrum"]
     stages = len(d["stages"]) if tool == "chain" else 1
     for part, n in ((p, n) for parts in groups.values() for n in range(1, stages + 1)
                     for p in parts):
         if tool == "chain":
-            columns += chain_columns(part, n)
+            columns += chain_columns(part, n, d["amp"])
         elif part.startswith("r"):
             columns.append(f"onoise_r.{inside}rz" if part == "rz" else f"onoise_{part}")
-        elif tool == "folded":
-            kind = dict(folded.INSIDE, m12=NFET, m13=PFET, m14=PFET, m15=NFET)[part]
-            name = f"onoise.m.{'' if int(part[1:]) > 11 else inside}x{part}.m{kind}"
+        elif "folded" in (tool, d.get("amp")):
+            name = cascode_name(part, inside, "")
             columns += [name, f"{name}.1overf"]
         else:
             device = PFET if part in PMOS or (part == "m6" and inside) else NFET
@@ -120,12 +138,15 @@ quit
     return spectrum, flicker
 
 
-def chain_columns(part, n):
+def chain_columns(part, n, amp):
     """The names of one part of stage n in ngspice's results."""
     if part in ("r1", "r2"):
         return [f"onoise_r{n}{'ab'[int(part[1]) - 1]}"]
     if part == "rz":
         return [f"onoise_r.xamp{n}.rz"]
+    if amp == "folded":
+        name = cascode_name(part, f"xamp{n}.", f"_{n}")
+        return [name, f"{name}.1overf"]
     device = PFET if part in PMOS or part == "m6" else NFET
     name = f"xm8_{n}" if part == "m8" else f"xamp{n}.x{part}"
     return [f"onoise.m.{name}.m{device}", f"onoise.m.{name}.m{device}.1overf"]
@@ -182,18 +203,15 @@ def by_hand(tool, d):
         ratios = {name: alone[name]["gm"] / alone["pair"]["gm"] for name in gates}
         return {**alone, "ratios": ratios}, lambda f: 2 * at_gate(alone["pair"], f) + sum(
             2 * ratio ** 2 * at_gate(alone[name], f) for name, ratio in ratios.items())
-    amp = d["opamp"] if tool == "filter" else d
-    low, vgs = amp["tail_voltage"], amp["mirror"]["vgs"]
-    alone = measure({
-        "pair": (NFET, amp["pair"], amp["length"], VDD - vgs, VCM, low),
-        "mirror": (PFET, amp["mirror"], amp["mirror"]["length"], VDD - vgs, VDD - vgs, VDD)})
-    ratio = alone["mirror"]["gm"] / alone["pair"]["gm"]
-
-    def amplifier(f):
-        return 2 * at_gate(alone["pair"], f) + 2 * ratio ** 2 * at_gate(alone["mirror"], f)
-
-    if tool != "filter":
-        return {**alone, "ratio": ratio}, amplifier
+    if tool in ("pair", "opamp"):
+        low, vgs = d["tail_voltage"], d["mirror"]["vgs"]
+        alone = measure({
+            "pair": (NFET, d["pair"], d["length"], VDD - vgs, VCM, low),
+            "mirror": (PFET, d["mirror"], d["mirror"]["length"], VDD - vgs, VDD - vgs, VDD)})
+        ratio = alone["mirror"]["gm"] / alone["pair"]["gm"]
+        return {**alone, "ratio": ratio}, lambda f: (
+            2 * at_gate(alone["pair"], f) + 2 * ratio ** 2 * at_gate(alone["mirror"], f))
+    alone, amplifier = by_hand(d["amp"], d["opamp"])
     resistor = KT4 * d["r"]
 
     def output(f):
@@ -202,22 +220,38 @@ def by_hand(tool, d):
         s = 2j * math.pi * f
         a, b = s * d["r"] * d["c1"], s * d["r"] * d["c2"]
         bottom = 1 + 2 * b + a * b
-        through = 1 / (bottom / (1 + 2 * b + a + a * b) + 1j * f / amp["speed"])
+        if d["amp"] == "folded":
+            stage = {**d, "r1": d["r"], "r2": d["r"]}
+            through = cascade.paths(f, "low", stage, *cascade.follows(
+                f, "low", stage, d["opamp_speed"], d["opamp"]["gain"],
+                (d["opamp_load"], lambda f: 2j * math.pi * f * (d["opamp_load"] - d["c1"]))))[3]
+        else:
+            through = 1 / (bottom / (1 + 2 * b + a + a * b) + 1j * f / d["opamp"]["speed"])
         return (resistor * (1 + abs(1 + a) ** 2) / abs(bottom) ** 2
                 + amplifier(f) * abs(through) ** 2)
 
-    return {**alone, "ratio": ratio, "resistors": 2 * resistor}, output
+    return {**alone, "resistors": 2 * resistor}, output
 
 
 def chain_by_hand(d):
     """Each stage's noise at its own output, and then through all the stages after it."""
-    amps = [by_hand("opamp", stage["opamp"])[1] for stage in d["stages"]]
+    amps = [by_hand(d["amp"], stage["opamp"])[1] for stage in d["stages"]]
+    driven = [None] * len(amps)
+    if d["amp"] == "folded":
+        wanted = [(s["way"], s["f0"], s["q"]) for s in d["stages"]]
+        last = d["stages"][-1]
+        own = last["opamp_load"] - last["hold"] - last["c1"]        # the load of the filter
+        driven = [(s["opamp_load"], lambda f, s=s, after=after:
+                   after(f) + 2j * math.pi * f * s["hold"])
+                  for s, (_, after) in zip(d["stages"], cascade.loads(wanted, last["c2"], own))]
 
     def output(f):
         total = 0.0
-        for stage, amplifier in zip(d["stages"], amps):
-            follow = 1 / (1 + 1j * f / stage["opamp"]["speed"])
-            signal, first, second, opamp_in = cascade.paths(f, stage["way"], stage, follow)
+        for stage, amplifier, drives in zip(d["stages"], amps, driven):
+            follow = ((1 / (1 + 1j * f / stage["opamp"]["speed"]),) if drives is None else
+                      cascade.follows(f, stage["way"], stage, stage["opamp_speed"],
+                                      stage["opamp"]["gain"], drives))
+            signal, first, second, opamp_in = cascade.paths(f, stage["way"], stage, *follow)
             # R2 of a low-pass stage sits between the two inner nodes
             other = first - second if stage["way"] == "low" else second
             total = (total * abs(signal) ** 2 + KT4 / stage["r1"] * abs(first) ** 2

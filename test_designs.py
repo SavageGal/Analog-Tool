@@ -33,13 +33,18 @@ CASES = {
               opamp.run_opamp),
     "folded": ({"gain": 1000, "speed": 10, "load": 1, "margin": 60, "gmid": 15},
                folded.run_folded),
-    "filter": ({"cutoff": 1, "q": 0.707, "cap": 1, "load": 1, "within": 5},
+    "filter": ({"cutoff": 1, "q": 0.707, "cap": 1, "load": 1, "within": 5, "amp": 0},
                lowpass.run_filter),
     "chain": ({"kind": 2, "shape": 0, "order": 2, "cutoff": 0.1, "upper": 1, "within": 5,
-               "cap": 1, "load": 1}, cascade.run_chain),
+               "cap": 1, "load": 1, "amp": 0}, cascade.run_chain),
     "mirror": ({"input": 10, "output": 20, "low": 0.5, "within": 2, "random": 5, "cascode": 1},
                mirror.run_mirror),
     "reference": ({"supply": 20, "random": 5, "load": 5, "count": 8}, reference.run_reference)}
+
+# Every case, and the filters once more with the other op-amp
+ALL_CASES = [(tool, *case) for tool, case in CASES.items()] + [
+    ("filter", {**CASES["filter"][0], "cap": 2, "load": 0.05, "amp": 1}, lowpass.run_filter),
+    ("chain", {**CASES["chain"][0], "kind": 0, "order": 4, "amp": 1}, cascade.run_chain)]
 
 
 class Designs(unittest.TestCase):
@@ -63,12 +68,13 @@ class Designs(unittest.TestCase):
                 re.findall(r"^(\S+)\s*=\s*([-+.\deE]+)", done.stdout, re.M)}
 
     def test_exported_circuits_give_the_same_numbers(self):
-        for tool, (asked, run) in CASES.items():
-            with self.subTest(tool=tool):
+        for tool, asked, run in ALL_CASES:
+            with self.subTest(tool=tool, amp=asked.get("amp")):
                 result = run(*asked.values())
                 d, sim = result["chosen"], result["sim"]
-                self.assertTrue(designs.export(f"My {tool}", tool, asked, d, sim, {}))
-                found = self.run_exported(f"My {tool}")
+                name = f"My {tool} {asked.get('amp', 0)}"
+                self.assertTrue(designs.export(name, tool, asked, d, sim, {}))
+                found = self.run_exported(name)
                 if tool == "mirror":
                     self.assertAlmostEqual(found["output"] / sim["output"], 1, delta=0.002)
                     continue
@@ -84,7 +90,7 @@ class Designs(unittest.TestCase):
                 elif tool == "filter":
                     self.assertAlmostEqual(found["cutoff"] / sim["half_power"], 1, delta=0.01)
                 elif tool == "chain":
-                    for edge in ("low_edge", "high_edge"):
+                    for edge in {"low_edge", "high_edge"} & set(sim):
                         self.assertAlmostEqual(found[edge] / sim[edge], 1, delta=0.01)
                 else:
                     self.assertAlmostEqual(found["speed"] / sim["speed"], 1, delta=0.01)
@@ -100,8 +106,8 @@ class Designs(unittest.TestCase):
                                delta=0.005)
 
     def test_report(self):
-        for tool, (asked, run) in CASES.items():
-            with self.subTest(tool=tool):
+        for tool, asked, run in ALL_CASES:
+            with self.subTest(tool=tool, amp=asked.get("amp")):
                 result = run(*asked.values())
                 d, sim, load = result["chosen"], result["sim"], asked.get("load", 0)
                 checks = {"everywhere": {"rows": corners.sweep(tool, d, load)}}
@@ -127,6 +133,14 @@ class Designs(unittest.TestCase):
         self.assertEqual(d["targets"], CASES["pair"][0])
         self.assertEqual((d["offset"], d["noise"], d["length"], d["everywhere"]),
                          (10, 150, 3, True))
+
+    def test_filters_saved_by_older_versions_open(self):
+        asked = CASES["filter"][0]
+        path = designs.save("Old", "filter", asked)
+        old = json.loads(path.read_text())
+        del old["targets"]["amp"]
+        path.write_text(json.dumps(old))
+        self.assertEqual(designs.saved()[0]["targets"], asked)
 
     def test_other_files_are_left_out(self):
         folder = designs.folder()

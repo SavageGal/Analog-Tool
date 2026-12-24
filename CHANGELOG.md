@@ -1,5 +1,12 @@
 # Changes
 
+## 0.20.0
+
+- Filters can now use cascode op-amps, on both filter pages. Less leaks through at 10 times the cutoff, and the noise is usually lower, but they take more power.
+- The app checks that each cascode op-amp is stable inside the filter, and adds a capacitor when it wouldn't be.
+- The noise, heat and cold, and other checks work with both kinds. So do saving and exporting.
+- The filter guides explain when each op-amp is the better choice, with a new example to work out on paper.
+
 ## 0.19.0
 
 - Change sizes by hand on the cascode op-amp and current mirror pages too, and see what each one was doing.

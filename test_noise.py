@@ -30,6 +30,9 @@ class Noise(unittest.TestCase):
                 ("opamp", opamp.run_opamp(300, 200, 2, 60, 12), 2, 200e6),
                 ("filter", lowpass.run_filter(1, 0.707, 1, 1, 5), 1, 10e6),
                 ("filter", lowpass.run_filter(1, 1.3, 1, 1, 5), 1, 10e6),
+                ("filter", lowpass.run_filter(1, 0.707, 1, 1, 5, 1), 1, 23e6),
+                ("filter", lowpass.run_filter(0.1, 1, 2, 0.05, 5, 1), 0.05, 10e6),
+                ("chain", cascade.run_chain(0, 0, 4, 0.1, 1, 5, 1, 1, 1), 1, 10e6),
                 ("chain", cascade.run_chain(0, 0, 4, 0.1, 1, 5, 1, 1), 1, 1e6),
                 ("chain", cascade.run_chain(1, 0, 4, 0.1, 1, 5, 1, 1), 1, 1e6),
                 ("chain", cascade.run_chain(2, 0, 2, 0.1, 1, 5, 1, 1), 1, 5e6)):

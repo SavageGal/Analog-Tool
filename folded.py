@@ -19,6 +19,7 @@ The choices, in order:
 """
 
 import argparse
+import cmath
 import math
 import sys
 from functools import lru_cache
@@ -59,6 +60,19 @@ def fitted_near(job, length_index, current, gmid):
             else v for k, v in point.items()}
 
 
+def way_through(d, f):
+    """How much of the pair's signal reaches the output at frequency f."""
+    x, y, z = f / d["mirror_speed"], f / d["fold_speed"], f / d["lower_speed"]
+    half = 1 / (1 + 1j * x / (1 + 1j * z))              # the loop of mirror and cascode
+    return d["through"] * (1 + half) / 2 / (1 + 1j * y)
+
+
+def pair_delay(d, f):
+    """The delay of the pair itself, in degrees."""
+    x = f / d["pair_speed"]
+    return math.degrees(math.atan(x) - math.atan(x / 2))
+
+
 def numbers(parts, load_c, speed):
     """Everything the calculator knows about a set of transistors at a certain speed."""
     pair, up, down = parts["pair"], parts["source"], parts["mirror"]
@@ -79,16 +93,14 @@ def numbers(parts, load_c, speed):
     mirror_c = 2 * down["cgg"] + top_p["cdd"] + top_n["cdd"]
     mirror = down["gm"] / (2 * math.pi * mirror_c)
     lower = (top_n["gm"] + top_n["gmb"]) / (2 * math.pi * (top_n["cgg"] + down["cdd"]))
-    x, y, z = speed / mirror, speed / fold, speed / lower
-    half = 1 / (1 + 1j * x / (1 + 1j * z))              # the loop of mirror and cascode
     pair_speed = pair["gm"] / (2 * math.pi * pair["cgg"])
-    way = through * (1 + half) / 2 / (1 + 1j * y)
-    phase = 90 + math.degrees(math.atan2(way.imag, way.real)) \
-        - math.degrees(math.atan(speed / pair_speed) - math.atan(speed / pair_speed / 2))
+    inner = {"through": through, "fold_speed": fold, "mirror_speed": mirror,
+             "lower_speed": lower, "pair_speed": pair_speed}
+    way = way_through(inner, speed)
+    phase = 90 + math.degrees(cmath.phase(way)) - pair_delay(inner, speed)
     ratio_up, ratio_down = up["gm"] / pair["gm"], down["gm"] / pair["gm"]
     return {"gain": pair["gm"] * through / (above + below), "rout": 1 / (above + below),
-            "above": 1 / above, "below": 1 / below, "added": added, "through": through, "fold_speed": fold,
-            "mirror_speed": mirror, "pair_speed": pair_speed, "phase": phase,
+            "above": 1 / above, "below": 1 / below, "added": added, **inner, "phase": phase,
             "needed": 2 * math.pi * speed * (load_c + added) / abs(way),
             "noise": noise_total(pair["gm"], speed, [(2, pair, NFET), (2, up, PFET),
                                                      (2, down, NFET)]),
@@ -281,6 +293,12 @@ INSIDE = [("m1", NFET), ("m2", NFET), ("m3", PFET), ("m4", PFET), ("m5", NFET),
           ("m6", PFET), ("m7", PFET), ("m8", NFET), ("m9", NFET), ("m10", NFET),
           ("m11", NFET)]
 PORTS = "vdd ref refp gatep gaten opamp"
+
+
+def references(d):
+    """All the current that the reference transistors take, in A."""
+    return (d["tail_reference"] + d["source_reference"] + d["helper_n"]["current"]
+            + d["helper_p"]["current"])
 
 
 def open_loop(d, load_c):

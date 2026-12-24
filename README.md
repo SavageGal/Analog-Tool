@@ -20,9 +20,9 @@ A Windows app for learning and doing analog circuit design. It has ten tools:
   bandgap reference, whose voltage hardly changes with temperature, and shows how it starts up.
 - **Design a filter.** Enter the cutoff frequency, sharpness and accuracy. The app works out
   the parts of an active low-pass filter, sizes the op-amp inside it, and compares it with
-  a perfect one.
+  a perfect one. The op-amp can be a two-stage or a cascode one.
 - **More filters.** Choose low-pass, high-pass or band-pass, a shape (Butterworth, Bessel or Chebyshev) and how
-  steeply it should fall. The app works out up to six stages and the op-amp in each.
+  steeply it should fall. The app works out up to six stages and the op-amp in each, two-stage or cascode.
 - **Transistor charts.** See the gain, speed and current that one transistor offers at each gm/ID and length.
   Pick a point and use it in a design.
 
@@ -36,7 +36,7 @@ On the current mirror, differential pair and op-amp pages, you can also change a
 You can save a design and open it again, or export it with its transistor models and a one-page report, to run in ngspice
 without this app.
 
-Version 0.19 covers seven circuits: the common-source amplifier, the current mirror, the differential pair, the
+Version 0.20 covers seven circuits: the common-source amplifier, the current mirror, the differential pair, the
 two-stage op-amp, the folded-cascode op-amp, the bandgap voltage reference and Sallen-Key filters.
 
 ![The app designing a voltage reference](docs/screenshot.png)

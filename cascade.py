@@ -15,13 +15,15 @@ make a band-pass.
 """
 
 import argparse
+import itertools
 import math
+import re
 import sys
 
 import opamp
 from amplifier import VDD, SpiceError, run_spice
-from filter import (FASTEST, MOST_INPUT, OPAMP_GMID, OPAMP_MARGIN, SLOWEST_OPAMP, STEP,
-                    TRIES)
+from filter import (AMPS, FASTEST, HOLDS, MOST_INPUT, OPAMP_GMID, OPAMP_MARGIN, SLOWEST_OPAMP,
+                    STEP, TRIES, cascode, cascode_opamp, two_stage)
 from make_table import VCM
 
 KINDS = ("low", "high", "band")
@@ -37,7 +39,10 @@ MOST_GAIN = 3000                # for sharp stages, or when neither of those wil
 SHARP = 1.5                     # Q
 RESISTOR_LOAD = 2               # a resistor counts as the capacitor that takes twice its
                                 # current at the op-amp's top speed
-ROOM = 0.8                      # of the allowed error to use at first
+INPUT = 0.35                    # of the pair's gate capacitance is left when the op-amp follows
+LOOSER = (1, 2)                 # shares of the error to try for each cascode op-amp
+FAR = 1.5                       # times the allowed error is too far off to show
+ROOM = {"opamp": 0.8, "folded": 0.95}   # of the allowed error to use at first
 # (frequency, Q) of each stage of a Bessel filter whose gain is 71% at 1
 BESSEL = {2: [(1.2720, 0.5774)], 4: [(1.4302, 0.5219), (1.6034, 0.8055)],
           6: [(1.6033, 0.5103), (1.6882, 0.6112), (1.9047, 1.0233)]}
@@ -99,26 +104,62 @@ def parts(way, f0, q, cap):
     return {"r1": r / (2 * q), "r2": r * 2 * q, "c1": cap, "c2": cap}
 
 
-def paths(f, way, p, follow):
-    """What reaches a stage's output from its input, from a current into each of its two
-    inner nodes, and from a voltage at the op-amp's input. `follow` is how well the op-amp
-    copies its input: 1 if it is perfect."""
+def conducts(f, way, p):
+    """What the parts of a stage conduct: from the input to the first inner node, from there
+    to the second, from the output to the first, and from the second to ground."""
     s = 2j * math.pi * f
     if way == "low":
-        into, across, back, down = 1 / p["r1"], 1 / p["r2"], s * p["c1"], s * p["c2"]
-    else:
-        into, across, back, down = s * p["c1"], s * p["c2"], 1 / p["r1"], 1 / p["r2"]
+        return 1 / p["r1"], 1 / p["r2"], s * p["c1"], s * p["c2"]
+    # In a low-pass stage the op-amp's input is part of C2. Here it only takes some signal away
+    return s * p["c1"], s * p["c2"], 1 / p["r1"], 1 / p["r2"] + s * p.get("stray", 0)
+
+
+def paths(f, way, p, follow, own=1):
+    """What reaches a stage's output from its input, from a current into each of its two
+    inner nodes, and from a voltage at the op-amp's input. `follow` is how well the op-amp
+    copies its input: 1 if it is perfect. `own` is how much of that is its own work."""
+    into, across, back, down = conducts(f, way, p)
     share = across / (across + down)
     first = into + back + across * (1 - share)              # all that hangs on node 1
     top = follow / (1 - follow * share * back / first)
     return (top * share * into / first, top * share / first,
-            top * (1 / (across + down) + share * share / first), top)
+            top * (own / (across + down) + share * share / first), top * own)
 
 
-def with_opamp(f, way, p, speed, gain):
+def follows(f, way, p, speed, gain, drives=None):
+    """How well the stage's op-amp copies its input, and how much of that is its own work.
+    `drives` is for a cascode op-amp: (the load that belongs to its speed, what comes next)."""
+    if drives is None:
+        return two_stage(f, speed, gain), 1
+    _, across, back, down = conducts(f, way, p)
+    rated, after = drives
+    return cascode(f, speed, gain, rated, back, across / (across + down), after(f))
+
+
+def with_opamp(f, way, p, speed, gain, drives=None):
     """What a stage lets through with an op-amp of limited speed and gain."""
-    a = gain / ((1 + 1j * f * gain / speed) * (1 + 1j * f / (2 * speed)))
-    return abs(paths(f, way, p, a / (1 + a))[0])
+    return abs(paths(f, way, p, *follows(f, way, p, speed, gain, drives))[0])
+
+
+def takes(way, p):
+    """What the input of a stage conducts, as a function of the frequency."""
+    def after(f):
+        into, across, back, down = conducts(f, way, p)
+        share = across / (across + down)
+        first = into + back + across * (1 - share)
+        return into * (1 - into / (first - back * share))
+    return after
+
+
+def loads(stages, cap, load_c):
+    """For cascode op-amps: what each of them drives, as follows() needs it."""
+    found = []
+    for n, (way, f0, q) in enumerate(stages):
+        after = (takes(stages[n + 1][0], parts(*stages[n + 1], cap)) if n < len(stages) - 1
+                 else lambda f: 2j * math.pi * f * load_c)
+        found.append((parts(way, f0, q, cap)["c1"]
+                      + (load_c if n == len(stages) - 1 else cap), after))
+    return found
 
 
 def spread(edges, count=25):
@@ -126,14 +167,14 @@ def spread(edges, count=25):
     return [low * (high / low) ** (n / (count - 1)) for n in range(count)]
 
 
-def speed_needed(stage, p, edges, gain, allowed):
+def speed_needed(stage, p, edges, gain, allowed, drives=None):
     """The slowest op-amp that keeps this stage within `allowed` in the band, or None."""
     way, f0, q = stage
     points = spread(edges)
     perfect = [ideal(f, [stage]) for f in points]
 
     def good(speed):
-        return all(abs(with_opamp(f, way, p, speed, gain) / i - 1) <= allowed
+        return all(abs(with_opamp(f, way, p, speed, gain, drives) / i - 1) <= allowed
                    for f, i in zip(points, perfect))
 
     slow, fast = f0, FASTEST * f0
@@ -145,7 +186,7 @@ def speed_needed(stage, p, edges, gain, allowed):
     return max(fast, SLOWEST_OPAMP)
 
 
-def shares(wanted, cap, edges, allowed):
+def shares(wanted, cap, edges, allowed, driven):
     """How much error each stage may have, so that the whole filter stays within `allowed`.
 
     Sharp stages are the hardest to keep accurate, so they get more, in proportion to Q. The
@@ -156,11 +197,11 @@ def shares(wanted, cap, edges, allowed):
     perfect = [ideal(f, wanted) for f in points]
 
     def good(k):
-        speeds = [speed_needed(s, p, edges, MOST_GAIN, k * s[2])
-                  for s, p in zip(wanted, ps)]
+        speeds = [speed_needed(s, p, edges, MOST_GAIN, k * s[2], drives)
+                  for s, p, drives in zip(wanted, ps, driven)]
         return None not in speeds and all(
-            abs(math.prod(with_opamp(f, s[0], p, speed, MOST_GAIN)
-                          for s, p, speed in zip(wanted, ps, speeds)) / i - 1) <= allowed
+            abs(math.prod(with_opamp(f, s[0], p, speed, MOST_GAIN, drives)
+                          for s, p, speed, drives in zip(wanted, ps, speeds, driven)) / i - 1) <= allowed
             for f, i in zip(points, perfect))
 
     low = allowed / sum(q for _, _, q in wanted)            # sure to be enough
@@ -171,20 +212,84 @@ def shares(wanted, cap, edges, allowed):
     return [low * q for _, _, q in wanted]
 
 
-def design(kind, shape, order, cutoff, upper, cap, load_c, allowed, noise=math.inf):
+def around(way, p, after):
+    """What the parts around a cascode op-amp conduct, as filter.stable() needs it."""
+    def at(f):
+        into, across, back, down = conducts(f, way, p)
+        share = across / (across + down)
+        return back, into + back + across * (1 - share), share, after(f)
+    return at
+
+
+def with_cascode(stage, p, edges, gain, allowed, drives, noise):
+    """The cascode op-amp for one stage, or None. It gets an extra capacitor at its output if
+    it wouldn't be stable without one. Also returns the stage's gain at each frequency."""
+    for hold in HOLDS:
+        hold *= p["c1"]
+        load = drives[0] + hold
+
+        def after(f):
+            return drives[1](f) + 2j * math.pi * f * hold
+
+        speed = speed_needed(stage, p, edges, gain, allowed, (load, after))
+        d = speed and cascode_opamp(gain, speed, load, noise, around(stage[0], p, after))
+        if d:
+            whole = {**p, "stray": INPUT * d["pair"]["cgg"] if stage[0] == "high" else 0}
+            curve = [with_opamp(f, stage[0], whole, speed, gain, (load, after))
+                     for f in spread(edges)]
+            return {**whole, "opamp": d, "opamp_speed": speed, "opamp_gain": gain,
+                    "opamp_load": load, "hold": hold}, curve
+    return None
+
+
+def all_with_cascodes(wanted, cap, edges, load_c, allowed, noise):
+    """Every stage with a cascode op-amp, or None.
+
+    A large op-amp follows better, but its input also takes more signal away from a high-pass
+    stage. So there is a best size, and no fixed share of the error suits every stage. This
+    tries a few op-amps for each stage and picks the mix that needs the least current. If
+    none is accurate enough, it picks the most accurate one, unless that is far off.
+    """
+    driven = loads(wanted, cap, load_c)
+    each = shares(wanted, cap, edges, allowed, driven)
+    options = []
+    for stage, share, drives in zip(wanted, each, driven):
+        p = parts(*stage, cap)
+        found = [with_cascode(stage, p, edges, gain, share * more, drives, noise)
+                 for gain in OPAMP_GAINS for more in LOOSER]
+        options.append([({"way": stage[0], "f0": stage[1], "q": stage[2], "input_c": 0.0,
+                          "share": share, **part}, curve) for part, curve in filter(None, found)])
+    perfect = [ideal(f, wanted) for f in spread(edges)]
+    best, score = None, (FAR, 0)
+    for mix in itertools.product(*options):
+        current = sum(part["opamp"]["supply_current"] for part, _ in mix)
+        off = max(abs(math.prod(gains) / i - 1)
+                  for i, gains in zip(perfect, zip(*(curve for _, curve in mix)))) / allowed
+        if (max(off, 1), current) < score:
+            best, score = [part for part, _ in mix], (max(off, 1), current)
+    return best
+
+
+def design(kind, shape, order, cutoff, upper, cap, load_c, allowed, amp="opamp",
+           noise=math.inf):
     """All stages, or None if one of them needs an op-amp that can't be made. SI units.
-    `noise` limits each op-amp's own noise."""
+    `amp` is one of AMPS, and `noise` limits each op-amp's own noise."""
     wanted, edges = plan(kind, shape, order, cutoff, upper), band(kind, cutoff, upper)
-    each = shares(wanted, cap, edges, allowed)
+    whole = {"kind": kind, "shape": shape, "order": order, "cutoff": cutoff, "upper": upper,
+             "amp": amp}
+    if amp == "folded":
+        stages = all_with_cascodes(wanted, cap, edges, load_c, allowed, noise)
+        return {**whole, "stages": stages} if stages else None
+    each = shares(wanted, cap, edges, allowed, [None] * len(wanted))
     stages = []
     for n, stage in enumerate(wanted):
         way, f0, q = stage
         p = parts(way, f0, q, cap)
         after, resistor = load_c, math.inf          # what comes next: the load,
         if n < len(wanted) - 1:                     # or the next stage's first part
-            following = wanted[n + 1]
-            after = cap if following[0] == "high" else 0
-            resistor = parts(*following, cap)["r1"] if following[0] == "low" else math.inf
+            then = wanted[n + 1]
+            after = cap if then[0] == "high" else 0
+            resistor = parts(*then, cap)["r1"] if then[0] == "low" else math.inf
         drives = after + (p["c1"] if way == "low" else 0) + 0.05e-12
         choices = []
         for gain in OPAMP_GAINS + (MOST_GAIN,):
@@ -202,24 +307,24 @@ def design(kind, shape, order, cutoff, upper, cap, load_c, allowed, noise=math.i
         _, chosen, speed, gain, load = min(choices, key=lambda c: c[0])
         stages.append({"way": way, "f0": f0, "q": q, **p, "input_c": 0.0,
                        "opamp": chosen, "opamp_speed": speed, "opamp_gain": gain, "share": each[n],
-                       "opamp_load": load})
-    return {"kind": kind, "shape": shape, "order": order, "cutoff": cutoff, "upper": upper,
-            "stages": stages}
+                       "opamp_load": load, "hold": 0.0})
+    return {**whole, "stages": stages}
 
 
 # ------------------------------------------------------------- the simulation
 
 def circuit(d, load_c):
     """The netlist lines for everything but the input signal."""
-    lines, shared = [], None
+    lines, shared, amp = [], None, AMPS[d["amp"]]
     for n, s in enumerate(d["stages"], 1):
-        text = opamp.circuit(s["opamp"])
+        text = amp.circuit(s["opamp"])
         start, end = text.index(".subckt"), text.index("\nVdd ")
         shared = shared or text[:start] + f"Vdd vdd 0 {VDD}\nVmid mid 0 {VCM}"
-        reference = text[end + 1:].split("\n", 1)[1]            # Iref and the diode under it
+        # The reference currents and their transistors: every stage has its own
+        reference = re.sub(r"\b(I?ref|Irefp|refp|I?gatep|I?gaten)\b", rf"\g<1>{n}",
+                           text[end + 1:].split("\n", 1)[1])
         lines += [text[start:end].replace(".subckt opamp", f".subckt opamp{n}"),
-                  reference.replace("Iref vdd ref", f"Iref{n} vdd ref{n}")
-                  .replace("Xm8 ref ref", f"Xm8_{n} ref{n} ref{n}")]
+                  re.sub(r"^(Xm\d+)", rf"\g<1>_{n}", reference, flags=re.M)]
         into, out = "in" if n == 1 else f"out{n - 1}", f"out{n}"
         if s["way"] == "low":
             lines += [f"R{n}a {into} x{n} {s['r1']:.6g}", f"R{n}b x{n} y{n} {s['r2']:.6g}",
@@ -228,8 +333,10 @@ def circuit(d, load_c):
         else:
             lines += [f"C{n}a {into} x{n} {s['c1']:.6g}", f"C{n}b x{n} y{n} {s['c2']:.6g}",
                       f"R{n}a x{n} {out} {s['r1']:.6g}", f"R{n}b y{n} mid {s['r2']:.6g}"]
+        lines += [f"CH{n} {out} 0 {s['hold']:.6g}"] if s["hold"] else []
         lines += [f"Vamp{n} y{n} plus{n} 0",
-                  f"Xamp{n} plus{n} {out} {out} vdd ref{n} opamp{n}"]
+                  f"Xamp{n} plus{n} {out} {out} " + " ".join(
+            p if p == "vdd" else f"{p}{n}" for p in amp.PORTS.split())]
     return "\n".join([shared, *lines, f"CL out{len(d['stages'])} 0 {load_c:.6g}"])
 
 
@@ -270,7 +377,7 @@ quit
     edges = [math.exp(math.log(f1) + math.log(level / a1) / math.log(a2 / a1) * math.log(f2 / f1))
              for (f1, a1), (f2, a2) in zip(gain, gain[1:]) if (a1 - level) * (a2 - level) < 0]
     sim = {"error": error, "gain": value_at(gain, centre), "vout": bias[0][-2],
-           "supply_current": abs(bias[0][-1]) - sum(s["opamp"]["tail_current"]
+           "supply_current": abs(bias[0][-1]) - sum(AMPS[d["amp"]].references(s["opamp"])
                                                     for s in d["stages"])}
     if d["kind"] != "low":
         sim["low_edge"] = max((f for f in edges if f < centre), default=math.nan)
@@ -299,10 +406,12 @@ def value_at(points, f):
 
 # ----------------------------------------------------------------- the whole step
 
-def check_targets(kind, shape, order, cutoff, upper, within, cap, load):
-    """Units: numbers of KINDS and SHAPES, none, MHz, MHz, percent, pF, pF."""
+def check_targets(kind, shape, order, cutoff, upper, within, cap, load, amp=0):
+    """Units: places in KINDS and SHAPES, none, MHz, MHz, percent, pF, pF, place in AMPS."""
     if kind not in (0, 1, 2) or shape not in (0, 1, 2) or order not in ORDERS:
         return "Choose one of the kinds, shapes and orders."
+    if amp not in range(len(AMPS)):
+        return "Choose one of the two op-amps."
     if not all(math.isfinite(x) and x > 0 for x in (cutoff, upper, within, cap, load)):
         return "Every value must be a number greater than zero."
     if not 0.001 <= cutoff <= 1000:
@@ -320,16 +429,17 @@ def check_targets(kind, shape, order, cutoff, upper, within, cap, load):
     return None
 
 
-def run_chain(kind, shape, order, cutoff, upper, within, cap, load, noise=math.inf):
+def run_chain(kind, shape, order, cutoff, upper, within, cap, load, amp=0,
+              noise=math.inf):
     """Design and simulate the whole filter. Units as in check_targets. `noise` is for each
     op-amp alone, in uV."""
     kind, shape, order = KINDS[int(kind)], SHAPES[int(shape)], int(order)
     low, high, c, load_c = cutoff * 1e6, upper * 1e6, cap * 1e-12, load * 1e-12
-    target = within / 100
-    allowed, best, worked, inputs = target * ROOM, None, None, None
+    target, amp = within / 100, list(AMPS)[int(amp)]
+    allowed, best, worked, inputs = target * ROOM[amp], None, None, None
     for tries in range(1, TRIES + 1):
         d = design(kind, shape, order, low, high, c, load_c, allowed,
-                   noise / 1e6)
+                   amp, noise / 1e6)
         if d is None:
             if worked is None:
                 break
@@ -374,9 +484,11 @@ def main():
     parser.add_argument("--within", type=float, default=5, help="largest gain error, percent")
     parser.add_argument("--cap", type=float, default=1, help="pF, the smallest capacitor")
     parser.add_argument("--load", type=float, default=1, help="pF")
+    parser.add_argument("--amp", choices=AMPS, default="opamp",
+                        help="two-stage or folded-cascode")
     a = parser.parse_args()
     asked = (KINDS.index(a.kind), SHAPES.index(a.shape), a.order, a.cutoff, a.upper, a.within,
-             a.cap, a.load)
+             a.cap, a.load, list(AMPS).index(a.amp))
     problem = check_targets(*asked)
     if problem:
         parser.error(problem)

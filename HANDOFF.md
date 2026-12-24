@@ -1,15 +1,14 @@
 # Handoff
 
-Updated for version 0.19.0, 24 December 2026. Update this file with every build.
+Updated for version 0.20.0, 24 December 2026. Update this file with every build.
 
 ## Where things stand
 
 - **Goal:** an efficient Windows app for learning and doing analog circuit design,
   which anyone can download.
-- **Latest build:** 0.19.0 lets you change sizes by hand on two more pages. Since 0.4.0, GitHub tests each version on
+- **Latest build:** 0.20.0 lets filters use the cascode op-amp. Since 0.4.0, GitHub tests each version on
   real Windows and publishes it by itself.
-- **Next:** everything that Shefalika asked for is done. Ask Shefalika what to build next. One idea is a filter that uses the
-  cascode op-amp.
+- **Next:** everything that Shefalika asked for is done. Ask Shefalika what to build next.
 
 | Step | What | State |
 |---|---|---|
@@ -33,6 +32,7 @@ Updated for version 0.19.0, 24 December 2026. Update this file with every build.
 | 15 | Voltage reference | Done, 0.17.0 |
 | 16 | A limit for the noise | Done, 0.18.0 |
 | 17 | Change sizes on the cascode op-amp and current mirror pages | Done, 0.19.0 |
+| 18 | Filters that use the cascode op-amp | Done, 0.20.0 |
 
 ## How it works
 
@@ -70,6 +70,15 @@ op-amp's input, which is taken off the smaller capacitor.
 For filters with several stages, `cascade.py` gets each stage's frequency and Q from the shape, and splits the allowed error
 between the stages in proportion to Q. The resistors of the next stage also load an op-amp, so they are counted
 as extra capacitance. The app calls this tool `chain`. A band-pass is the high-pass stages followed by the low-pass ones.
+
+Both filter tools take `amp`: 0 for the two-stage op-amp, 1 for the folded cascode (`AMPS` in `filter.py`). The cascode is
+modelled as a gm that pushes current into the parts around it, so `filter.py` and `cascade.py` need the admittance seen from
+each op-amp (`way_through` in `folded.py`, `around` in `cascade.py`). Those parts also change its loop. So `stable` checks the
+phase margin inside the filter, and `hold` is the capacitor added at the output when it is under 45 degrees (`INSIDE_MARGIN`).
+In a high-pass stage, the op-amp's input takes signal away (`stray`, estimated from the pair's gate capacitance), so asking for
+a faster op-amp can make the error larger. `all_with_cascodes` therefore tries a few op-amps for each stage and picks the
+cheapest mix. When none is accurate enough, it shows the closest one, or none if that is far off. Designs saved before 0.20.0
+have no `amp`, and `OLDER` in `designs.py` fills in 0.
 
 For the current mirror, `mirror.py` gets widths and the random error from `sink_table.json`, and lists designs from the smallest
 up. The steady error depends on the whole curve, so it simulates them 20 at a time until one passes. It has no noise or

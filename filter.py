@@ -1,4 +1,4 @@
-"""Step 4c: design an active low-pass filter around the two-stage op-amp.
+"""Step 4c: design an active low-pass filter around one of the op-amps.
 
     python filter.py --cutoff 1 --q 0.707 --cap 1 --load 1 --within 5
 
@@ -11,21 +11,28 @@ The choices, in order:
     sharpness (Q)   decides the ratio of the two capacitors
     cutoff          decides the resistors, once you pick the smaller capacitor
     accuracy        decides how fast the op-amp has to be: a slow one bends the curve
-    op-amp          sized by opamp.py for that speed, driving the larger capacitor
+    op-amp          sized for that speed by opamp.py (two stages) or folded.py (cascode),
+                    driving the larger capacitor
 
 The op-amp's input has some capacitance of its own, in parallel with the smaller
 capacitor. The simulation measures it, and the capacitor is made that much smaller.
 """
 
 import argparse
+import cmath
 import math
 import sys
 
+import folded
 import opamp
 from amplifier import SpiceError, corner, run_spice
 from make_table import VCM
 
+AMPS = {"opamp": opamp, "folded": folded}   # the two kinds of op-amp to choose from
 OPAMP_MARGIN = 60               # degrees
+HOLDS = (0, 0.25, 0.5, 1, 2, 4) # a cascode op-amp may need an extra capacitor at its output
+                                # to be stable in the filter: sizes to try, in units of C1
+INSIDE_MARGIN = 45              # degrees, for a cascode op-amp inside the filter
 OPAMP_GMID = 15                 # per volt
 OPAMP_GAINS = (1000, 300, 100)  # aim for the first; settle for less when it must be fast
 SLOWEST_OPAMP = 2e4             # Hz; slower ones have transistors that are barely on
@@ -51,19 +58,75 @@ def half_power(cutoff, q):
     return cutoff * math.sqrt(a + math.sqrt(a * a + 1))
 
 
-def with_opamp(f, r, c1, c2, speed, gain):
-    """The same filter with an op-amp of limited speed and gain."""
-    s = 2j * math.pi * f
+def two_stage(f, speed, gain):
+    """How well a two-stage op-amp copies its input at frequency f. 1 is perfect."""
     # The op-amp's second delay sits near twice its speed at 60 degrees of margin
     a = gain / ((1 + 1j * f * gain / speed) * (1 + 1j * f / (2 * speed)))
-    copy = a / (1 + a)
+    return a / (1 + a)
+
+
+def cascode(f, speed, gain, rated, back, share, after):
+    """The same for a cascode op-amp, and how much of that is the op-amp's own work.
+
+    It has no output stage: it turns the difference between its inputs into a current, and
+    everything at its output takes a part of that. So the filter's own resistors matter.
+    `rated` is the load that belongs to `speed`. The part between the output and the first
+    inner node conducts `back`, `share` of that node's signal reaches the op-amp's input,
+    and `after` is what the load or the next stage conducts.
+    """
+    gm = 2 * math.pi * speed * rated
+    pushed = gm / (1 + 1j * f / (2 * speed))
+    whole = pushed + back / share           # the filter's own parts push the output too
+    return whole / (pushed + back + after + gm / gain), pushed / whole
+
+
+def stable(d, conducts):
+    """The phase margin of a cascode op-amp inside the filter, in degrees.
+
+    `conducts(f)` returns what goes from the output to the inner node, from that node to
+    everything around it, how much of its signal reaches the op-amp's input, and what the
+    load conducts. The filter's capacitor loads the op-amp less than it seems, because the
+    resistors stand between it and ground. So the op-amp is faster than on its own, and
+    its inner delay matters more.
+    """
+    def around(f):                          # once around the loop
+        back, first, share, after = conducts(f)
+        output = after + 1 / d["rout"] + 2j * math.pi * f * d["added"]
+        return (d["gm"] * folded.way_through(d, f) * (1 - share * back / first)
+                / (output + back * (1 - back / first)))
+
+    low, high = d["speed"] / 100, d["speed"] * 1000
+    if abs(around(low)) < 1:
+        return 180.0
+    for _ in range(40):
+        middle = math.sqrt(low * high)
+        low, high = (middle, high) if abs(around(middle)) > 1 else (low, middle)
+    margin = 180 + math.degrees(cmath.phase(around(low))) - folded.pair_delay(d, low)
+    return margin - 360 if margin > 180 else margin
+
+
+def cascode_opamp(gain, speed, rated, noise, conducts):
+    """The smallest cascode op-amp that is also stable inside the filter, or None."""
+    for d in folded.size(gain, speed, OPAMP_MARGIN, rated, OPAMP_GMID, noise=noise)[0]:
+        inside = stable(d, conducts)
+        if inside >= INSIDE_MARGIN:
+            return {**d, "inside": inside}
+    return None
+
+
+def with_opamp(f, r, c1, c2, speed, gain, load_c=None):
+    """The same filter with an op-amp of limited speed and gain: a cascode op-amp if there
+    is a `load_c`, and otherwise a two-stage one."""
+    s = 2j * math.pi * f
+    copy = (two_stage(f, speed, gain) if load_c is None else
+            cascode(f, speed, gain, load_c + c1, s * c1, 1 / (1 + s * r * c2), s * load_c)[0])
     return abs(copy / ((1 + s * r * c2) * (2 + s * r * c1) - copy * s * r * c1 - 1))
 
 
-def error(cutoff, q, r, c1, c2, speed, gain):
+def error(cutoff, q, r, c1, c2, speed, gain, load_c=None):
     """Largest error in the gain up to the cutoff, as a fraction."""
     top = half_power(cutoff, q)
-    return max(abs(with_opamp(f, r, c1, c2, speed, gain) / ideal(f, cutoff, q) - 1)
+    return max(abs(with_opamp(f, r, c1, c2, speed, gain, load_c) / ideal(f, cutoff, q) - 1)
                for f in (top * n / 20 for n in range(1, 21)))
 
 
@@ -75,35 +138,49 @@ def parts(cutoff, q, cap):
     return 1 / (2 * math.pi * cutoff * math.sqrt(c1 * c2)), c1, c2
 
 
-def speed_needed(cutoff, q, cap, gain, allowed):
-    """The slowest op-amp that keeps the error within `allowed`, or None."""
+def speed_needed(cutoff, q, cap, gain, allowed, load_c=None):
+    """The slowest op-amp that keeps the error within `allowed`, or None. `load_c` is for
+    a cascode op-amp, as in with_opamp."""
     r, c1, c2 = parts(cutoff, q, cap)
     low, high = 1.0, FASTEST
-    if error(cutoff, q, r, c1, c2, high * cutoff, gain) > allowed:
+    if error(cutoff, q, r, c1, c2, high * cutoff, gain, load_c) > allowed:
         return None
     for _ in range(20):
         middle = math.sqrt(low * high)
-        good = error(cutoff, q, r, c1, c2, middle * cutoff, gain) <= allowed
+        good = error(cutoff, q, r, c1, c2, middle * cutoff, gain, load_c) <= allowed
         low, high = (low, middle) if good else (middle, high)
     return max(high * cutoff, SLOWEST_OPAMP)
 
 
-def design(cutoff, q, cap, load_c, allowed, noise=math.inf):
-    """The whole filter, or None if no op-amp is fast enough. SI units. `noise` limits the
-    op-amp's own noise."""
+def design(cutoff, q, cap, load_c, allowed, amp="opamp", noise=math.inf):
+    """The whole filter, or None if no op-amp is fast enough. SI units. `amp` is one of AMPS,
+    and `noise` limits the op-amp's own noise."""
     r, c1, c2 = parts(cutoff, q, cap)
     for gain in OPAMP_GAINS:
-        speed = speed_needed(cutoff, q, cap, gain, allowed)
-        if speed is None:
-            continue
-        designs, _ = opamp.size(gain, speed, OPAMP_MARGIN, load_c + c1, OPAMP_GMID,
-                                noise=noise)
-        if designs:
-            return {"r": r, "c1": c1, "c2": c2, "input_c": 0.0, "cutoff": cutoff, "q": q,
-                    "half_power": half_power(cutoff, q), "opamp": designs[0],
-                    "opamp_gain": gain, "opamp_speed": speed, "ratio": speed / cutoff,
-                    "opamp_load": load_c + c1,
-                    "supply_current": designs[0]["supply_current"]}
+        for hold in HOLDS if amp == "folded" else (0,):
+            hold *= c1
+            load = load_c + hold
+            speed = speed_needed(cutoff, q, cap, gain, allowed,
+                                 load if amp == "folded" else None)
+            if speed is None:
+                continue
+            if amp == "folded":
+                def conducts(f):
+                    s = 2j * math.pi * f
+                    share = 1 / (1 + s * r * c2)
+                    return s * c1, s * c1 + (2 - share) / r, share, s * load
+
+                chosen = cascode_opamp(gain, speed, load + c1, noise, conducts)
+            else:
+                designs, _ = opamp.size(gain, speed, OPAMP_MARGIN, load + c1, OPAMP_GMID,
+                                        noise=noise)
+                chosen = designs[0] if designs else None
+            if chosen:
+                return {"r": r, "c1": c1, "c2": c2, "hold": hold, "input_c": 0.0,
+                        "cutoff": cutoff, "q": q, "half_power": half_power(cutoff, q),
+                        "opamp": chosen, "amp": amp, "opamp_gain": gain,
+                        "opamp_speed": speed, "ratio": speed / cutoff,
+                        "opamp_load": load + c1, "supply_current": chosen["supply_current"]}
     return None
 
 
@@ -111,14 +188,15 @@ def design(cutoff, q, cap, load_c, allowed, noise=math.inf):
 
 def circuit(d, load_c):
     """The netlist lines for everything but the input signal."""
-    return f"""{opamp.circuit(d["opamp"])}
+    extra = f"\nCH out 0 {d['hold']:.6g}" if d["hold"] else ""
+    return f"""{AMPS[d["amp"]].circuit(d["opamp"])}
 R1 in x {d["r"]:.6g}
 R2 x plus {d["r"]:.6g}
 C1 x out {d["c1"]:.6g}
 C2 plus 0 {d["c2"] - d["input_c"]:.6g}
 Vin_amp plus into 0
-Xamp into out out vdd ref opamp
-CL out 0 {load_c:.6g}"""
+Xamp into out out {AMPS[d["amp"]].PORTS}
+CL out 0 {load_c:.6g}{extra}"""
 
 
 def simulate(d, load_c):
@@ -155,7 +233,7 @@ quit
             "at_ten": value_at(gain, 10 * cutoff), "peak": max(a for _, a in gain) / steady,
             "input_c": min(cin, key=lambda p: abs(p[0] - cutoff))[1],
             "vout": bias[0][-2],
-            "supply_current": abs(bias[0][-1]) - d["opamp"]["tail_current"],
+            "supply_current": abs(bias[0][-1]) - AMPS[d["amp"]].references(d["opamp"]),
             "overshoot": max(0.0, max(after) - high) / (high - low)}, gain, step
 
 
@@ -168,10 +246,12 @@ def value_at(points, f):
 
 # ----------------------------------------------------------------- the whole step
 
-def check_targets(cutoff, q, cap, load, within):
-    """Units: MHz, none, pF, pF, percent. Returns a message, or None if usable."""
+def check_targets(cutoff, q, cap, load, within, amp=0):
+    """Units: MHz, none, pF, pF, percent, place in AMPS. Returns a message, or None if usable."""
     if not all(math.isfinite(x) and x > 0 for x in (cutoff, q, cap, load, within)):
         return "Every value must be a number greater than zero."
+    if amp not in range(len(AMPS)):
+        return "Choose one of the two op-amps."
     if not 0.001 <= cutoff <= 1000:
         return "The cutoff can be 0.001 to 1,000 MHz."
     if not 0.5 <= q <= 3:
@@ -185,12 +265,12 @@ def check_targets(cutoff, q, cap, load, within):
     return None
 
 
-def run_filter(cutoff, q, cap, load, within, noise=math.inf):
-    """The whole of step 4c. Units: MHz, none, pF, pF, percent, uV (for the op-amp alone)."""
+def run_filter(cutoff, q, cap, load, within, amp=0, noise=math.inf):
+    """The whole of step 4c. Units as in check_targets, and uV (for the op-amp alone)."""
     f, c, load_c, target = cutoff * 1e6, cap * 1e-12, load * 1e-12, within / 100
     allowed, best, worked, input_c = target * ROOM, None, None, 0.0
     for tries in range(1, TRIES + 1):
-        d = design(f, q, c, load_c, allowed, noise / 1e6)
+        d = design(f, q, c, load_c, allowed, list(AMPS)[int(amp)], noise / 1e6)
         if d is None:
             if worked is None:
                 break
@@ -211,7 +291,8 @@ def run_filter(cutoff, q, cap, load, within, noise=math.inf):
         allowed *= 0.9 * target / sim["error"]
     if best is None:
         return {"chosen": None,
-                "speed_needed": speed_needed(f, q, c, OPAMP_GAINS[0], target * ROOM)}
+                "speed_needed": speed_needed(f, q, c, OPAMP_GAINS[0], target * ROOM,
+                                             load_c if amp else None)}
     best["ideal"] = [ideal(point[0], f, q) for point in best["gain"]]
     best["within"] = target
     return best
@@ -224,12 +305,14 @@ def main():
     p.add_argument("--cap", type=float, default=1, help="smaller capacitor, pF")
     p.add_argument("--load", type=float, default=1, help="load capacitor, pF")
     p.add_argument("--within", type=float, default=5, help="allowed gain error, percent")
+    p.add_argument("--amp", choices=AMPS, default="opamp", help="two-stage or folded-cascode")
     a = p.parse_args()
+    amp = list(AMPS).index(a.amp)
     problem = check_targets(a.cutoff, a.q, a.cap, a.load, a.within)
     if problem:
         p.error(problem)
     try:
-        result = run_filter(a.cutoff, a.q, a.cap, a.load, a.within)
+        result = run_filter(a.cutoff, a.q, a.cap, a.load, a.within, amp)
     except SpiceError as error_:
         sys.exit(str(error_))
     d = result["chosen"]

@@ -194,6 +194,14 @@ def size(gain, speed, margin, load_c, gmid, hot=False, offset=math.inf, noise=ma
 
 # ------------------------------------------------------------- the simulation
 
+PORTS = "vdd ref opamp"
+
+
+def references(d):
+    """All the current that the reference transistors take, in A."""
+    return d["tail_current"]
+
+
 def circuit(d):
     """The models, the op-amp as a subcircuit, and its supply and reference current."""
     def fet(name, nodes, device, t, length):

@@ -740,17 +740,20 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
         <span class="field"><input id="f-cap" inputmode="decimal" value="1"><span>pF</span></span></label>
       <label>Load capacitor
         <span class="field"><input id="f-load" inputmode="decimal" value="1"><span>pF</span></span></label>
+      <label>Op-amp inside
+        <span class="field"><select id="f-amp-kind"><option value="0">Two-stage</option><option value="1">Cascode</option></select></span></label>
       <div class="try">
         <h2>Try these</h2>
-        <button type="button" data-set="1,0.707,5,1,1">Flattest curve</button>
-        <button type="button" data-set="1,0.577,5,1,1">Cleanest step</button>
-        <button type="button" data-set="1,1.3,5,1,1">Sharper corner</button>
-        <button type="button" data-set="1,0.707,1.5,1,1">More accurate</button>
-        <button type="button" data-set="1,0.707,5,1,1" data-noise="250">Low noise</button>
-        <button type="button" data-set="0.02,0.707,5,5,1">Audio, 20 kHz</button>
+        <button type="button" data-set="1,0.707,5,1,1,0">Flattest curve</button>
+        <button type="button" data-set="1,0.577,5,1,1,0">Cleanest step</button>
+        <button type="button" data-set="1,1.3,5,1,1,0">Sharper corner</button>
+        <button type="button" data-set="1,0.707,1.5,1,1,0">More accurate</button>
+        <button type="button" data-set="1,0.707,5,1,1,0" data-noise="250">Low noise</button>
+        <button type="button" data-set="0.02,0.707,5,5,1,0">Audio, 20 kHz</button>
+        <button type="button" data-set="1,0.707,5,1,1,1">Cascode op-amp</button>
       </div>
     </form>
-    <div class="schematic live"><svg viewBox="0 0 600 350" role="img" aria-label="Sallen-Key low-pass filter: two resistors in series, a capacitor to ground, a capacitor to the output, and an op-amp copying its input">
+    <div class="schematic live"><svg viewBox="0 0 625 350" role="img" aria-label="Sallen-Key low-pass filter: two resistors in series, a capacitor to ground, a capacitor to the output, and an op-amp copying its input">
       <g class="wire">
         <path d="M45 205H80l5-8 10 16 10-16 10 16 10-16 10 16 5-8H200l5-8 10 16 10-16 10 16 10-16 10 16 5-8H340M340 130V230L430 180ZM430 180H515"/>
         <path d="M170 205V80H308M308 66V94M316 66V94M316 80H460V180M460 115H322V155H340"/>
@@ -764,7 +767,9 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
       <text x="312" y="34" text-anchor="middle">Larger capacitor</text><text x="312" y="56" text-anchor="middle" class="value" id="f-c1"></text>
       <text x="326" y="264">Smaller capacitor</text><text x="326" y="286" class="value" id="f-c2"></text>
       <text x="478" y="128">Op-amp current</text><text x="478" y="150" class="value" id="f-amp"></text>
-      <text x="520" y="206" text-anchor="middle">Output</text><text x="520" y="225" text-anchor="middle" id="f-cl"></text>
+      <text x="532" y="177">Output</text><text x="532" y="196" id="f-cl"></text>
+      <g id="f-held"><path class="wire" fill="none" stroke="#18241d" stroke-width="2.2" d="M490 180V244M476 244H504M476 252H504M490 252V288M470 288H510M478 295H502M485 302H495"/><circle cx="490" cy="180" r="4" fill="#18241d"/>
+        <text x="514" y="240">Added</text><text x="514" y="262" class="value" id="f-hold"></text></g>
       <text x="300" y="343" text-anchor="middle">Input and output rest at 1.1 V</text>
     </svg></div>
     <section class="results live">
@@ -817,13 +822,16 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
         <span class="field"><input id="n-cap" inputmode="decimal" value="1"><span>pF</span></span></label>
       <label>Load capacitor
         <span class="field"><input id="n-load" inputmode="decimal" value="1"><span>pF</span></span></label>
+      <label>Op-amps inside
+        <span class="field"><select id="n-amp-kind"><option value="0">Two-stage</option><option value="1">Cascode</option></select></span></label>
       <div class="try">
         <h2>Try these</h2>
-        <button type="button" data-set="0,0,4,0.1,1,5,1,1">Two stages</button>
-        <button type="button" data-set="0,1,4,0.1,1,5,1,1">Cleanest step</button>
-        <button type="button" data-set="0,2,4,0.1,1,5,1,1">Sharpest corner</button>
-        <button type="button" data-set="1,0,4,0.1,1,5,1,1">Keep fast signals</button>
-        <button type="button" data-set="2,0,2,0.1,1,5,1,1">Keep a band</button>
+        <button type="button" data-set="0,0,4,0.1,1,5,1,1,0">Two stages</button>
+        <button type="button" data-set="0,1,4,0.1,1,5,1,1,0">Cleanest step</button>
+        <button type="button" data-set="0,2,4,0.1,1,5,1,1,0">Sharpest corner</button>
+        <button type="button" data-set="1,0,4,0.1,1,5,1,1,0">Keep fast signals</button>
+        <button type="button" data-set="2,0,2,0.1,1,5,1,1,0">Keep a band</button>
+        <button type="button" data-set="0,0,4,0.1,1,5,1,1,1">Cascode op-amps</button>
       </div>
     </form>
     <div class="schematic live"><svg id="n-drawing" role="img"></svg></div>
@@ -845,7 +853,7 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
       <p class="legend"><span><i class="key" style="background:#18241d"></i>Input</span><span><i class="key sim"></i>Output</span></p>
       <div id="n-step-plot"></div><p class="readout" id="n-step-read"></p></section>
     <section class="full"><h2>The parts of each stage</h2>
-      <div style="overflow-x:auto"><table id="n-parts"><thead><tr><th scope="col">Stage</th><th scope="col">Frequency</th><th scope="col">Q</th><th scope="col">R<sub>A</sub></th><th scope="col">R<sub>B</sub></th><th scope="col">C<sub>A</sub></th><th scope="col">C<sub>B</sub></th><th scope="col">Op-amp speed</th><th scope="col">Op-amp current</th><th scope="col"></th></tr></thead><tbody></tbody></table></div></section>
+      <div style="overflow-x:auto"><table id="n-parts"><thead><tr><th scope="col">Stage</th><th scope="col">Frequency</th><th scope="col">Q</th><th scope="col">R<sub>A</sub></th><th scope="col">R<sub>B</sub></th><th scope="col">C<sub>A</sub></th><th scope="col">C<sub>B</sub></th><th scope="col" class="held">Added at output</th><th scope="col">Op-amp speed</th><th scope="col">Op-amp current</th><th scope="col"></th></tr></thead><tbody></tbody></table></div></section>
   </div>
   <section class="working live">
     <h2>How the parts were found</h2>
@@ -1249,7 +1257,8 @@ function showNoise(box, d, tool, asked, more) {
     : `${Math.round((1 - slow) * 100)}% of the total is thermal noise. A larger capacitor makes the total smaller, but it takes more current to drive.`;
   const at = t => Math.sqrt(t.thermal + t.flicker / 1e3 ** t.slope);
   const terms = tool === "chain" ? [] : tool === "size" ? [`${root(at(h.transistor))} from the transistor`, `${root(Math.sqrt(h.resistor))} from the resistor`]
-    : h.ratios ? [`√2 × ${root(at(h.pair))} from the pair`, `√2 × ${digits(h.ratios.source)} × ${root(at(h.source))} from the current sources`, `√2 × ${digits(h.ratios.mirror)} × ${root(at(h.mirror))} from the mirror`]
+    : h.ratios ? [`√2 × ${root(at(h.pair))} from the pair`, `√2 × ${digits(h.ratios.source)} × ${root(at(h.source))} from the current sources`, `√2 × ${digits(h.ratios.mirror)} × ${root(at(h.mirror))} from the mirror`,
+      ...(h.resistors ? [`${root(Math.sqrt(h.resistors))} from the resistors`] : [])]
     : [`√2 × ${root(at(h.pair))} from the pair`, `√2 × ${digits(h.ratio)} × ${root(at(h.mirror))} from the mirror`,
       ...(h.resistors ? [`${root(Math.sqrt(h.resistors))} from the resistors`] : [])];
   const met = more.total * 1e6 <= asked.noise * 1.001;
@@ -1462,7 +1471,7 @@ function showFolded(d, asked) {
     fact("Lowest output", V(s.lowest)) + fact("Highest output", V(s.highest)) +
     fact("Settles to within 1% in", unit(s.settling, "s")) +
     fact("Fastest output change", `${digits(s.slew / 1e6)} V/µs`) +
-    fact("Power, with references", unit((s.supply_current + c.tail_reference + c.source_reference + c.helper_n.current + c.helper_p.current) * 1.8, "W"));
+    fact("Power, with references", unit((s.supply_current + refCurrent("folded", c)) * 1.8, "W"));
   $("k-verdict").textContent = s.phase_margin > asked.margin + 10
     ? `The phase margin is ${Math.round(s.phase_margin - asked.margin)}° more than you need. The load is the only slow point here, so a heavier load would make the op-amp slower, but never less steady.`
     : "The fold is getting close to its speed limit, and that uses up phase margin. A lower gain would allow shorter, faster transistors.";
@@ -1499,6 +1508,8 @@ function foldedSteps(c, asked) {
 
 /* ---------- the filter ---------- */
 let filtered;
+// What the reference transistors of an op-amp take
+const refCurrent = (kind, a) => kind === "folded" ? a.tail_reference + a.source_reference + a.helper_n.current + a.helper_p.current : a.tail_current;
 const percent = x => digits(x * 100, 2) + "%";
 function showFilter(d, asked) {
   const c = filtered = d.chosen;
@@ -1506,7 +1517,7 @@ function showFilter(d, asked) {
   if (!c) return (d.speed_needed === null
     ? "No op-amp could be that accurate at this sharpness. "
     : `This needs an op-amp with a speed of about ${unit(d.speed_needed, "Hz")}, faster than this tool can make for these capacitors. `) +
-    "Lower the cutoff or the sharpness, use a smaller capacitor, or allow more error.";
+    `Lower the cutoff or the sharpness, use a smaller capacitor, or allow more error.${asked.amp ? " The two-stage op-amp may also do it." : ""}`;
   const s = d.sim, q = asked.q, top = q > Math.SQRT1_2 ? q * q / Math.sqrt(q * q - 0.25) : 1;
   const say = { r1: unit(c.r, "Ω"), r2: unit(c.r, "Ω"), c1: unit(c.c1, "F"), c2: unit(c.c2 - c.input_c, "F"),
     amp: unit(s.supply_current, "A"), cl: `into ${unit(asked.load * 1e-12, "F")}` };
@@ -1521,9 +1532,12 @@ function showFilter(d, asked) {
     line("Gain at 10 × the cutoff", percent(1 / Math.hypot(99, 10 / q)), percent(s.at_ten)) +
     line("Highest gain", digits(top) + "×", digits(s.peak) + "×") +
     line("Overshoot after a step", some(swing), some(s.overshoot)) +
-    line("Power, with reference", "", unit((s.supply_current + c.opamp.tail_current) * 1.8, "W"));
+    line("Power, with reference", "", unit((s.supply_current + refCurrent(c.amp, c.opamp)) * 1.8, "W"));
   $("f-verdict").textContent = filterVerdict(d, asked, ok);
-  $("f-inside").textContent = `A two-stage op-amp with a gain of ${digits(c.opamp.gain)}× and a speed of ${unit(c.opamp_speed, "Hz")}, driving ${unit(c.opamp_load, "F")}. Its pair is ${c.opamp.length} µm long, and its mirror and driver are ${c.opamp.mirror.length} µm long.`;
+  const folded = c.amp === "folded";
+  $("f-held").style.display = c.hold ? "" : "none"; $("f-hold").textContent = unit(c.hold, "F");
+  $("f-inside").textContent = folded ? `A cascode op-amp with a gain of ${digits(c.opamp.gain)}× and a speed of ${unit(c.opamp_speed, "Hz")} into ${unit(c.opamp_load, "F")}. Its pair is ${c.opamp.length} µm long.${c.hold ? ` It drives an added capacitor of ${unit(c.hold, "F")} too, which keeps it stable.` : ""}`
+    : `A two-stage op-amp with a gain of ${digits(c.opamp.gain)}× and a speed of ${unit(c.opamp_speed, "Hz")}, driving ${unit(c.opamp_load, "F")}. Its pair is ${c.opamp.length} µm long, and its mirror and driver are ${c.opamp.mirror.length} µm long.`;
   filterSteps(d, asked);
   filterPlots(d);
 }
@@ -1534,6 +1548,7 @@ function filterVerdict(d, asked, ok) {
   if (c.r > 2e7) return `The resistors are ${unit(c.r, "Ω")} each, which would be enormous on a chip. A larger capacitor would bring them down.`;
   if (leak > 1.5) return `Below the cutoff this is as accurate as you asked, but at 10 × the cutoff it lets through ${digits(leak, 2)} times more than a perfect filter. The op-amp is too slow there to hold its output still. Allow less error to get a faster one.`;
   if (asked.q > 1) return `A sharp filter needs a fast op-amp. This one is ${digits(c.ratio)} times faster than the cutoff, and it takes most of the design effort and power.`;
+  if (c.amp === "folded") return "The curve is accurate. Compared with the two-stage op-amp, less leaks through at 10 × the cutoff, and the noise is usually lower. In return, this one takes more current, because it has to drive the resistors by itself.";
   return "The filter follows the perfect curve closely, both below the cutoff and well above it.";
 }
 
@@ -1544,9 +1559,13 @@ function filterSteps(d, asked) {
       `C<sub>1</sub> = 4 Q² × C<sub>2</sub> = 4 × ${asked.q}² × ${F(c.c2)} = <b>${F(c.c1)}</b>`],
     ["Cutoff decides the resistors", "Smaller capacitors need larger resistors for the same cutoff. They also make the op-amp’s job easier.",
       `R = 1 / (2π × ${unit(c.cutoff, "Hz")} × √(${F(c.c1)} × ${F(c.c2)})) = <b>${unit(c.r, "Ω")}</b> each`],
-    ["Accuracy decides the op-amp’s speed", "A real op-amp copies its input a little late, and that bends the curve. The app calculates the error for different speeds and takes the slowest one that is good enough." + (d.tries > 1 ? ` The simulation showed more error than that, so it raised the speed. This is try ${d.tries}.` : ""),
+    c.amp === "folded" ? ["Accuracy decides the op-amp’s gm", "A cascode op-amp has no output stage. It pushes a current out, and gm says how much for each volt between its inputs. The filter’s resistors take part of that current, so gm has to be large compared with 1/R. The app calculates the error for different values and takes the smallest that is good enough." + (d.tries > 1 ? ` The simulation showed more error than that, so it raised gm. This is try ${d.tries}.` : ""),
+      `gm = <b>${unit(c.opamp.gm, "S")}</b>, which is ${digits(c.opamp.gm * c.r)} × 1/R<br>As a speed into ${F(c.opamp_load)}: ${unit(c.opamp_speed, "Hz")}`]
+    : ["Accuracy decides the op-amp’s speed", "A real op-amp copies its input a little late, and that bends the curve. The app calculates the error for different speeds and takes the slowest one that is good enough." + (d.tries > 1 ? ` The simulation showed more error than that, so it raised the speed. This is try ${d.tries}.` : ""),
       `Op-amp speed = ${digits(c.ratio)} × the cutoff = <b>${unit(c.opamp_speed, "Hz")}</b>`],
-    ["Size the op-amp", "It has to drive the load and the larger capacitor. The app sizes it as on the op-amp page, with a phase margin of 60°.",
+    c.amp === "folded" ? ["Size the op-amp, and check that it is stable", `Only a capacitor at its output slows this op-amp down. The resistors hide the larger capacitor from it, so inside the filter it is faster than on its own, and could start to oscillate. ${c.hold ? "Here it needs an added capacitor from the output to ground." : "Here the load is enough to prevent that."}`,
+      `Added capacitor: <b>${c.hold ? F(c.hold) : "none"}</b><br>Phase margin in the filter, by hand: ${Math.round(c.opamp.inside)}°, at least 45° needed<br>Current = <b>${unit(c.supply_current, "A")}</b>, and ${unit(refCurrent("folded", c.opamp), "A")} in the references`]
+    : ["Size the op-amp", "It has to drive the load and the larger capacitor. The app sizes it as on the op-amp page, with a phase margin of 60°.",
       `Load = ${F(asked.load * 1e-12)} + ${F(c.c1)} = ${F(c.opamp_load)}<br>Current = <b>${unit(c.supply_current, "A")}</b>`],
     ["Allow for the op-amp’s input", "The op-amp’s input transistor has some capacitance of its own, and it adds to the smaller capacitor. The simulation measures it, and the app makes the capacitor that much smaller.",
       c.input_c ? `${F(c.c2)} − ${F(c.input_c)} = <b>${F(c.c2 - c.input_c)}</b>` : `Under 0.5% here, so it stays at <b>${F(c.c2)}</b>`]
@@ -1580,7 +1599,7 @@ function chainFields() {
 function showChain(d, asked) {
   chainFields();
   const c = chained = d.chosen;
-  if (!c) return "One of the stages needs a faster op-amp than this tool can make. Lower the frequency or the order, allow more error, or choose a Bessel shape.";
+  if (!c) return "One of the stages needs a faster op-amp than this tool can make. Lower the frequency or the order, allow more error, or choose a Bessel shape." + (asked.amp ? " The two-stage op-amps may also do it." : "");
   for (const q of c.stages) q.quiet = d.opamp_noise;
   const s = d.sim, p = d.perfect, ok = s.error <= d.within * 1.01;
   const line = (name, a, b, kind = "") => `<tr><td>${name}</td><td>${a}</td><td class="${kind}">${b}</td></tr>`;
@@ -1591,11 +1610,12 @@ function showChain(d, asked) {
     ("below" in p ? line(`Gain at ${unit(c.cutoff / 10, "Hz")}`, small(p.below), small(s.below)) : "") +
     ("above" in p ? line(`Gain at ${unit(p.high_edge * 10, "Hz")}`, small(p.above), small(s.above)) : "") +
     ("overshoot" in s ? line("Overshoot after a step", "", s.overshoot < 0.0005 ? "None" : percent(s.overshoot)) : "") +
-    line("Power, with references", "", unit((s.supply_current + c.stages.reduce((sum, q) => sum + q.opamp.tail_current, 0)) * 1.8, "W"));
+    line("Power, with references", "", unit((s.supply_current + c.stages.reduce((sum, q) => sum + refCurrent(c.amp, q.opamp), 0)) * 1.8, "W"));
   $("n-verdict").textContent = chainVerdict(d, ok);
   $("n-parts").tBodies[0].innerHTML = c.stages.map((q, i) => `<tr><td>${i + 1}, ${q.way}-pass</td><td>${unit(q.f0, "Hz")}</td><td>${digits(q.q)}</td>
-    <td>${unit(q.r1, "Ω")}</td><td>${unit(q.r2, "Ω")}</td><td>${unit(q.c1, "F")}</td><td>${unit(q.c2 - q.input_c, "F")}</td><td>${unit(q.opamp_speed, "Hz")}</td><td>${unit(q.opamp.supply_current, "A")}</td>
+    <td>${unit(q.r1, "Ω")}</td><td>${unit(q.r2, "Ω")}</td><td>${unit(q.c1, "F")}</td><td>${unit(q.c2 - q.input_c, "F")}</td><td class="held">${q.hold ? unit(q.hold, "F") : "None"}</td><td>${unit(q.opamp_speed, "Hz")}</td><td>${unit(q.opamp.supply_current, "A")}</td>
     <td><button type="button" class="plain" data-stage="${i}" aria-label="Open the op-amp of stage ${i + 1}">Open</button></td></tr>`).join("");
+  $("n-parts").querySelectorAll(".held").forEach(e => { e.style.display = c.amp === "folded" ? "" : "none"; });
   chainDrawing(c, asked); chainSteps(d, asked); chainPlots(d);
 }
 function chainVerdict(d, ok) {
@@ -1636,9 +1656,10 @@ function chainSteps(d, asked) {
     [`Find the parts of stage ${i}, the sharpest`, sharp.way === "low" ? "A low-pass stage has equal resistors, and Q decides the ratio of the capacitors." : "A high-pass stage is the same circuit with the resistors and capacitors swapped. It has equal capacitors, and Q decides the ratio of the resistors.",
       sharp.way === "low" ? `C<sub>A</sub> = 4 Q² × C<sub>B</sub> = 4 × ${digits(sharp.q)}² × ${F(sharp.c2)} = <b>${F(sharp.c1)}</b><br>R = 1 / (2π × ${unit(sharp.f0, "Hz")} × √(C<sub>A</sub> C<sub>B</sub>)) = <b>${unit(sharp.r1, "Ω")}</b>`
         : `R<sub>B</sub> / R<sub>A</sub> = 4 Q² = 4 × ${digits(sharp.q)}² = <b>${digits(sharp.r2 / sharp.r1)}</b><br>√(R<sub>A</sub> R<sub>B</sub>) = 1 / (2π × ${unit(sharp.f0, "Hz")} × ${F(sharp.c1)}) = <b>${unit(Math.sqrt(sharp.r1 * sharp.r2), "Ω")}</b>`],
-    ["Share the error between the stages", "Every op-amp is a little late and bends the curve. Sharp stages are the hardest to keep accurate, so each stage gets a share in proportion to its Q." + (d.tries > 1 ? ` The simulation didn’t fit the first time. This is try ${d.tries}.` : ""),
+    ["Share the error between the stages", "Every op-amp is a little late and bends the curve. Sharp stages are the hardest to keep accurate, so each stage gets a share in proportion to its Q." + (c.amp === "folded" ? " This is a starting point: one stage may use more if another uses less." : "") + (d.tries > 1 ? ` The simulation didn’t fit the first time. This is try ${d.tries}.` : ""),
       c.stages.map((q, k) => `Stage ${k + 1}: ${percent(q.share)}`).join("<br>")],
-    ["Size the op-amps", "Each gets the slowest op-amp that stays within its share, with a phase margin of 60°. It has to drive the next stage as well as its own parts.",
+    ["Size the op-amps", c.amp === "folded" ? "A cascode op-amp has to push current through the resistors around it, so it needs a large gm. The app tries a few op-amps for each stage and picks the mix that takes the least current and keeps the whole filter accurate. Where the stage alone wouldn’t keep it stable, the app adds a capacitor from its output to ground."
+      : "Each gets the slowest op-amp that stays within its share, with a phase margin of 60°. It has to drive the next stage as well as its own parts.",
       `Fastest: stage ${c.stages.indexOf(fast) + 1}, <b>${unit(fast.opamp_speed, "Hz")}</b><br>Current for all = <b>${unit(d.sim.supply_current, "A")}</b>`]
   ].map(([t, why, sum]) => `<li><div><strong>${t}</strong><br>${why}</div><div class="sum">${sum}</div></li>`).join("");
 }
@@ -2061,12 +2082,12 @@ const references = page("view-reference", "reference", { supply: "v-supply", ran
 const mirrors = page("view-mirror", "mirror", { input: "m-input", output: "m-output", low: "m-low", within: "m-within", random: "m-random", cascode: "m-cascode" }, showMirror);
 const opamps = page("view-opamp", "opamp", { gain: "o-gain", speed: "o-speed", load: "o-load", margin: "o-margin", gmid: "o-gmid" }, showOpamp);
 const foldeds = page("view-folded", "folded", { gain: "k-gain", speed: "k-speed", load: "k-load", margin: "k-margin", gmid: "k-gmid" }, showFolded);
-const filters = page("view-filter", "filter", { cutoff: "f-cutoff", q: "f-q", within: "f-within", cap: "f-cap", load: "f-load" }, showFilter);
-const chains = page("view-chain", "chain", { kind: "n-kind", shape: "n-shape", order: "n-order", cutoff: "n-cutoff", upper: "n-upper", within: "n-within", cap: "n-cap", load: "n-load" }, showChain);
+const filters = page("view-filter", "filter", { cutoff: "f-cutoff", q: "f-q", within: "f-within", cap: "f-cap", load: "f-load", amp: "f-amp-kind" }, showFilter);
+const chains = page("view-chain", "chain", { kind: "n-kind", shape: "n-shape", order: "n-order", cutoff: "n-cutoff", upper: "n-upper", within: "n-within", cap: "n-cap", load: "n-load", amp: "n-amp-kind" }, showChain);
 $("n-kind").addEventListener("change", chainFields);
 $("n-parts").addEventListener("click", e => {
   const q = e.target.dataset.stage && chained.stages[e.target.dataset.stage];
-  if (q) openOpamp(q);
+  if (q) openOpamp(q, chained.amp);
 });
 
 for (const [table, tool] of [["z-lengths", sizing], ["p-lengths", pairs], ["o-lengths", opamps], ["k-lengths", foldeds]]) {
@@ -2200,12 +2221,12 @@ $("to-hand").addEventListener("click", () => {
   seen.add("hand"); open("hand"); scrollTo(0, 0);
   byHand.set([+(sized.current * 1e6).toPrecision(4), +sized.width.toFixed(2), sized.length, $("t-load").value]);
 });
-function openOpamp(q) {
-  seen.add("opamp"); open("opamp"); scrollTo(0, 0);
-  opamps.set([q.opamp_gain, +(q.opamp_speed / 1e6).toPrecision(4), +(q.opamp_load * 1e12).toPrecision(4), 60, 15],
+function openOpamp(q, kind) {
+  seen.add(kind); open(kind); scrollTo(0, 0);
+  TABS[kind][0].set([q.opamp_gain, +(q.opamp_speed / 1e6).toPrecision(4), +(q.opamp_load * 1e12).toPrecision(4), 60, 15],
     q.quiet ? { noise: +(q.quiet * 1.1).toPrecision(3) } : {});      // simulated, it comes out a little higher
 }
-$("to-opamp").addEventListener("click", () => openOpamp(filtered));
+$("to-opamp").addEventListener("click", () => openOpamp(filtered, filtered.amp));
 /* ---------- change a size ---------- */
 const PARTS = { pair_width: ["Pair, width", "µm"], pair_length: ["Pair, length", "µm"], mirror_width: ["Mirror, width", "µm"], mirror_length: ["Mirror, length", "µm"],
   tail_width: ["Tail and reference, width", "µm"], reference: ["Reference current", "µA"], driver_width: ["Driver, width", "µm"], driver_length: ["Driver, length", "µm"],
