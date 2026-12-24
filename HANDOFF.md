@@ -1,15 +1,15 @@
 # Handoff
 
-Updated for version 0.18.0, 24 December 2026. Update this file with every build.
+Updated for version 0.19.0, 24 December 2026. Update this file with every build.
 
 ## Where things stand
 
 - **Goal:** an efficient Windows app for learning and doing analog circuit design,
   which anyone can download.
-- **Latest build:** 0.18.0 adds a noise limit. Since 0.4.0, GitHub tests each version on
+- **Latest build:** 0.19.0 lets you change sizes by hand on two more pages. Since 0.4.0, GitHub tests each version on
   real Windows and publishes it by itself.
-- **Next:** the voltage reference and the noise target that Shefalika asked for are done. Ask Shefalika what to build next. Ideas: changing sizes on the
-  cascode op-amp and mirror pages, a filter that uses the cascode op-amp.
+- **Next:** everything that Shefalika asked for is done. Ask Shefalika what to build next. One idea is a filter that uses the
+  cascode op-amp.
 
 | Step | What | State |
 |---|---|---|
@@ -32,6 +32,7 @@ Updated for version 0.18.0, 24 December 2026. Update this file with every build.
 | 14 | Folded-cascode op-amp | Done, 0.16.0 |
 | 15 | Voltage reference | Done, 0.17.0 |
 | 16 | A limit for the noise | Done, 0.18.0 |
+| 17 | Change sizes on the cascode op-amp and current mirror pages | Done, 0.19.0 |
 
 ## How it works
 
@@ -126,7 +127,7 @@ the page hasn't finished, so its report is complete.
 Each table covers one set of voltages, which the page states next to the transistor's name. The page itself
 finds the values at the chosen gm/ID, with the same method as `charts.at`.
 
-After each pair or op-amp design, the page asks for `/change` without any changes, which gives it the sizes and results
+After each mirror, pair or op-amp design, the page asks for `/change` without any changes, which gives it the sizes and results
 to compare with. Each edit asks again. `change.py` copies the design, replaces those sizes and
 simulates it. It doesn't size anything again. The sentence for each size is in `WHY` in `ui.html`, and
 `test_change.py` checks that the simulator agrees with each one. Saving a design doesn't keep these changes, but exporting your version does.
@@ -162,7 +163,8 @@ version back, don't push the new `VERSION` yet.
 Run `test_sizing.py`, `test_diffpair.py`, `test_opamp.py`, `test_filter.py`, `test_cascade.py`, `test_mirror.py`, `test_folded.py`, `test_reference.py`,
 `test_corners.py`, `test_mismatch.py`, `test_noise.py`, `test_designs.py`, `test_charts.py`,
 `test_change.py` and `test_tolerance.py` first. The first four size 20 to 25
-random targets and simulate every one.
+random targets and simulate every one. Run the files one after another, or each in its own copy of the folder:
+side by side in one folder, they overwrite each other's files in `output`.
 
 Then install the build. On the sizing page, the first design should be 9.45 um by
 0.18 um and reach both targets. On the hand page, check that the starting design gives a gain of 8.33 by hand and

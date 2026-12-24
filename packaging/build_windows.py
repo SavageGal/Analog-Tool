@@ -17,7 +17,7 @@ from pathlib import Path
 import py7zr
 import zstandard
 
-VERSION = "0.18.0"
+VERSION = "0.19.0"
 PYTHON = ("https://api.nuget.org/v3-flatcontainer/python/3.13.17/python.3.13.17.nupkg",
           "dce409744b088f94c6e37ba41f8100c384c27e029e843237364c602d30d475e5")
 NGSPICE = ("https://downloads.sourceforge.net/project/ngspice/ng-spice-rework/47/ngspice-47_64.7z",

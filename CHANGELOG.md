@@ -1,5 +1,10 @@
 # Changes
 
+## 0.19.0
+
+- Change sizes by hand on the cascode op-amp and current mirror pages too, and see what each one was doing.
+- The guide to changing sizes has new experiments for both circuits.
+
 ## 0.18.0
 
 - Set a noise limit on the amplifier, differential pair, op-amp and filter pages, and the app looks for a design that stays within it.

@@ -2209,7 +2209,11 @@ $("to-opamp").addEventListener("click", () => openOpamp(filtered));
 /* ---------- change a size ---------- */
 const PARTS = { pair_width: ["Pair, width", "µm"], pair_length: ["Pair, length", "µm"], mirror_width: ["Mirror, width", "µm"], mirror_length: ["Mirror, length", "µm"],
   tail_width: ["Tail and reference, width", "µm"], reference: ["Reference current", "µA"], driver_width: ["Driver, width", "µm"], driver_length: ["Driver, length", "µm"],
-  source_width: ["Current source, width", "µm"], capacitor: ["Capacitor", "pF"], resistor: ["Series resistor", "kΩ"] };
+  source_width: ["Current source, width", "µm"], capacitor: ["Capacitor", "pF"], resistor: ["Series resistor", "kΩ"],
+  source_length: ["Current source, length", "µm"], top_p_width: ["PMOS cascode, width", "µm"], top_p_length: ["PMOS cascode, length", "µm"], top_n_width: ["NMOS cascode, width", "µm"],
+  top_n_length: ["NMOS cascode, length", "µm"], tail_reference: ["Tail’s reference current", "µA"], source_reference: ["Sources’ reference current", "µA"],
+  unit_width: ["Each unit, width", "µm"], unit_length: ["Each unit, length", "µm"], units_in: ["Units, reference side", ""], units_out: ["Units, output side", ""],
+  cascode_width: ["Each cascode, width", "µm"], helper_width: ["Transistor for the cascodes’ gates, width", "µm"] };
 const WHY = {
   pair: { pair_width: "A wider pair gets more gm from the same current, so the gain and speed rise.",
     pair_length: "A longer pair loses less signal inside itself, so the gain rises. At the same width it has less gm, so the speed falls.",
@@ -2227,19 +2231,38 @@ const WHY = {
     driver_length: "A longer driver loses less signal inside itself, so the gain rises. At the same width it has less gm, so the phase margin falls.",
     source_width: "This sets the current in the second stage. More current gives more phase margin for more power.",
     capacitor: "A larger capacitor slows the op-amp down and makes it steadier: less speed, more phase margin.",
-    resistor: "This resistor cancels part of the delay in the second stage. A larger one adds phase margin here." } };
-for (const [name, tool, where] of [["pair", pairs, "view-pair"], ["opamp", opamps, "view-opamp"]]) {
+    resistor: "This resistor cancels part of the delay in the second stage. A larger one adds phase margin here." },
+  folded: { pair_width: "A wider pair gets more gm from the same current, so the gain and speed rise.",
+    pair_length: "At the same width, a longer pair has less gm, so the gain and speed fall.",
+    source_width: "The sources and their reference change together, so the current stays about the same. Wider ones need less voltage, so they work a little better and the gain rises.",
+    source_length: "This is a trade-off. A shorter source lets more of the signal leak away at the fold. A longer one needs more voltage, and if there isn’t enough, it leaks more too.",
+    top_p_width: "A wider cascode shields the output better, so the gain rises. It also adds capacitance at the fold, so the phase margin falls.",
+    top_p_length: "A longer cascode shields the output better, so the gain rises. It also has less gm and more capacitance at the fold, so the phase margin falls.",
+    top_n_width: "A wider NMOS cascode needs less voltage and leaves more for the mirror under it. That helps the gain a little.",
+    top_n_length: "The output leaks through both stacks. The PMOS stack usually leaks more, so this length changes little.",
+    mirror_width: "A wider mirror needs less voltage. It also has more capacitance for half of the signal to move, so the phase margin can fall a little.",
+    mirror_length: "A longer mirror is slower, and half of the signal passes through it, so the phase margin falls.",
+    tail_reference: "More current in the pair makes the op-amp faster. The stacks get only what the pair leaves over, so with too much here, the output can’t move as quickly.",
+    source_reference: "The pair takes its current first, and all the extra goes down the stacks. That uses more power and lowers the gain, because transistors with more current leak more." },
+  mirror: { unit_width: "A wider unit needs less gate voltage, so the copy works down to a lower output voltage. The random error usually grows, because the same small difference in gate voltage now changes the current more.",
+    unit_length: "A longer unit matches better, so the random error falls. It also needs more voltage, so the copy stops working sooner when the output voltage falls.",
+    units_in: "More units share the same reference current. Each one carries less, and so does the output.",
+    units_out: "Every unit at the output adds the same current again. The steady error stays the same, because all units are alike.",
+    reference: "The output follows the reference. More current needs more gate voltage, so the copy stops working at a higher output voltage. In return, the random error falls.",
+    cascode_width: "A wider cascode needs less voltage from its gate to its source. That leaves more for the lower transistor, so the copy gets steadier.",
+    helper_width: "This transistor makes the cascodes’ gate voltage. A wider one makes it lower, which leaves less voltage for the lower transistors, so they copy worse." } };
+for (const [name, tool, where] of [["pair", pairs, "view-pair"], ["opamp", opamps, "view-opamp"], ["folded", foldeds, "view-folded"], ["mirror", mirrors, "view-mirror"]]) {
   const view = $(where), mine = Object.keys(WHY[name]);
   view.querySelector(".working").insertAdjacentHTML("beforebegin", `<section class="change stale"><h2>Change a size</h2>
     <p>The app picked every size for a reason. Type another one and see what it was doing.</p>
     <div class="two"><div><table><thead><tr><th scope="col">Part</th><th scope="col">The app’s</th><th scope="col">Yours</th><th scope="col"></th></tr></thead><tbody class="parts">
-    ${mine.map(k => `<tr><td>${PARTS[k][0]}</td><td></td><td><input data-part="${k}" inputmode="decimal" aria-label="${PARTS[k][0]}, ${PARTS[k][1]}"></td><td>${PARTS[k][1]}</td></tr>`).join("")}</tbody></table></div>
+    ${mine.map(k => `<tr><td>${PARTS[k][0]}</td><td></td><td><input data-part="${k}" inputmode="decimal" aria-label="${PARTS[k][0]}${PARTS[k][1] && ", " + PARTS[k][1]}"></td><td>${PARTS[k][1]}</td></tr>`).join("")}</tbody></table></div>
     <div><table><thead><tr><th scope="col">Result</th><th scope="col">The app’s</th><th scope="col"><i class="key sim"></i>Yours</th><th scope="col"></th></tr></thead><tbody class="moved-rows"></tbody></table>
-    <p class="legend">The output range is where the gain stays at half or more of its normal value.</p><p class="far" role="alert" hidden></p><p class="why" aria-live="polite"></p>
+    <p class="legend">${name === "mirror" ? "The errors compare the output with your reference current times the units. The random error covers 997 of 1,000 mirrors." : "The output range is where the gain stays at half or more of its normal value."}</p><p class="far" role="alert" hidden></p><p class="why" aria-live="polite"></p>
     <button type="button" class="plain back">Back to the app’s sizes</button> <button type="button" class="plain out">Export this version</button></div></div></section>`);
   const box = view.querySelector(".change"), inputs = [...box.querySelectorAll("input")], short = v => String(+v.toPrecision(3));
   let app = null, number = null, timer, turn = 0, last = null, good = false;
-  const moved = () => Object.fromEntries(inputs.filter(i => app && i.value.trim() !== short(app[i.dataset.part])).map(i => [i.dataset.part, i.value.trim().replace(",", ".")]));
+  const moved = () => Object.fromEntries(inputs.filter(i => app && i.dataset.part in app && i.value.trim() !== short(app[i.dataset.part])).map(i => [i.dataset.part, i.value.trim().replace(",", ".")]));
   const swing = s => s ? `${s[0].toFixed(2)} to ${s[1].toFixed(2)} V` : "None";
   async function change() {
     const t = ++turn, changes = moved();
@@ -2258,19 +2281,26 @@ for (const [name, tool, where] of [["pair", pairs, "view-pair"], ["opamp", opamp
     good = true;
     if (!app) {
       app = r.values;
-      inputs.forEach(i => { const v = short(app[i.dataset.part]); i.value = v; i.closest("tr").children[1].textContent = v; });
+      inputs.forEach(i => {
+        i.closest("tr").hidden = !(i.dataset.part in app);          // a simple mirror has no cascodes
+        if (i.dataset.part in app) i.value = i.closest("tr").children[1].textContent = short(app[i.dataset.part]);
+      });
     }
     const a = r.before, b = r.after, supply = s => (s.supply_current ?? s.tail_current);
-    const rows = [["Voltage gain", s => s.gain, v => digits(v) + "×"], ["Speed, where gain is 1", s => s.speed, v => unit(v, "Hz")], ["Phase margin", s => s.phase_margin, v => Math.round(v) + "°"],
-      ...(name === "opamp" ? [["Overshoot after a step", s => s.overshoot * 100, v => v < .05 ? "None" : digits(v, 2) + "%"], ["Settles to within 1% in", s => s.settling, v => unit(v, "s")]] : []),
+    const rows = name === "mirror" ? [["Output current, at 0.9 V", s => s.output, v => unit(v, "A")], [`Steady error, from ${tool.values().low} V up`, s => s.error, percent],
+      ["Random error", s => s.random, percent], [`Within ${tool.values().within}% from`, s => s.works, v => v > 1.8 ? "Nowhere" : v.toFixed(2) + " V"],
+      ["Output resistance", s => s.rout, v => unit(v, "Ω")], ["Gate area", s => s.area, v => digits(v) + " µm²"]]
+      : [["Voltage gain", s => s.gain, v => digits(v) + "×"], ["Speed, where gain is 1", s => s.speed, v => unit(v, "Hz")], ["Phase margin", s => s.phase_margin, v => Math.round(v) + "°"],
+      ...(name !== "pair" ? [["Overshoot after a step", s => s.overshoot * 100, v => v < .05 ? "None" : digits(v, 2) + "%"], ["Settles to within 1% in", s => s.settling, v => unit(v, "s")]] : []),
+      ...(name === "folded" ? [["Fastest output change", s => s.slew / 1e6, v => digits(v) + " V/µs"]] : []),
       ["Supply current", supply, v => unit(v, "A")], ["Transistor area", s => s.area, v => digits(v) + " µm²"]];
     box.querySelector(".moved-rows").innerHTML = rows.map(([label, get, say]) => {
       const [p, q] = [get(a), get(b)], by = (q / p - 1) * 100;
-      return `<tr><td>${label}</td><td>${p === null ? "–" : say(p)}</td><td>${q === null ? "–" : say(q)}</td><td>${any && p && q !== null && Math.abs(by) >= .5 && Math.abs(by) < 1000 ? (by > 0 ? "+" : "−") + digits(Math.abs(by), 2) + "%" : ""}</td></tr>`;
-    }).join("") + `<tr><td>Output range</td><td>${swing(a.swing)}</td><td>${swing(b.swing)}</td><td></td></tr>`;
+      return `<tr><td>${label}</td><td>${p === null ? "–" : say(p)}</td><td>${q === null ? "–" : say(q)}</td><td>${any && p && q !== null && say(q) !== "Nowhere" && Math.abs(by) >= .5 && Math.abs(by) < 1000 ? (by > 0 ? "+" : "−") + digits(Math.abs(by), 2) + "%" : ""}</td></tr>`;
+    }).join("") + (name === "mirror" ? "" : `<tr><td>Output range</td><td>${swing(a.swing)}</td><td>${swing(b.swing)}</td><td></td></tr>`);
   }
   box.addEventListener("input", e => { last = e.target.dataset.part; clearTimeout(timer); timer = setTimeout(change, 350); });
-  box.querySelector(".back").addEventListener("click", () => { inputs.forEach(i => { i.value = short(app[i.dataset.part]); }); last = null; change(); });
+  box.querySelector(".back").addEventListener("click", () => { inputs.forEach(i => { if (i.dataset.part in app) i.value = short(app[i.dataset.part]); }); last = null; change(); });
   box.querySelector(".out").addEventListener("click", () => { scrollTo(0, 0); if (good) keep("export", true); });
   tool.follow = () => {                                  // a new design is on the page
     turn++; box.classList.add("stale");
