@@ -24,6 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import amplifier
+import change
 import charts
 import corners
 import designs
@@ -134,6 +135,36 @@ class Handler(BaseHTTPRequestHandler):
             self.reply({"error": "The simulator could not check this design.",
                         "details": traceback.format_exc()})
 
+    def change(self):
+        """Simulate the design on the page again, with some of its sizes changed."""
+        try:
+            size = min(int(self.headers.get("Content-Length", 0)), 10_000)
+            asked = json.loads(self.rfile.read(size))
+            tool, last = asked["tool"], latest[asked["tool"]]
+            if last["number"] != asked["number"] or tool not in change.USED:
+                raise KeyError
+        except (ValueError, KeyError, TypeError):
+            return self.reply({"error": "That design has been replaced."})
+        try:
+            changes = {name: float(value) for name, value in asked["changes"].items()}
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return self.reply({"error": "Enter a number for every size."})
+        problem = change.check_changes(tool, changes)
+        if problem:
+            return self.reply({"error": problem})
+        load = last["asked"]["load"]
+        try:
+            with one_sweep:
+                if "before" not in last:
+                    last["before"] = change.simulate(tool, last["design"], load * 1e-12)
+                design, sim = change.run_change(tool, last["design"], load, changes)
+        except Exception:                   # sizes can be so far off that nothing works
+            return self.reply({"error": "The circuit doesn't work with these sizes. Go back "
+                               "towards the app's.", "details": traceback.format_exc()})
+        last["changed"] = {"design": design, "sim": sim}
+        self.reply({"values": change.values(tool, last["design"]), "before": last["before"],
+                    "after": sim})
+
     def chart(self):
         """The curves for one kind of transistor at one width."""
         try:
@@ -154,11 +185,15 @@ class Handler(BaseHTTPRequestHandler):
             if last["number"] != asked["number"]:
                 raise KeyError
             name, replace = asked["name"], asked.get("replace") is True
+            changed = last["changed"] if asked.get("changed") is True else None
         except (ValueError, KeyError, TypeError):
             return self.reply({"error": "Wait until the results are in, then try again."})
         try:
             if self.path.endswith("/save"):
                 path = designs.save(name, asked["tool"], last["asked"], replace)
+            elif changed:                           # the checks were for the app's sizes
+                path = designs.export(name, asked["tool"], last["asked"], changed["design"],
+                                      changed["sim"], {}, replace, changed=True)
             else:
                 for kind in CHECKS:                 # the report needs all that apply
                     if (asked["tool"] in corners.TARGETS
@@ -185,6 +220,8 @@ class Handler(BaseHTTPRequestHandler):
         for kind in CHECKS:
             if self.path == f"/{TOKEN}/{kind}":
                 return self.check(kind)
+        if self.path == f"/{TOKEN}/change":
+            return self.change()
         if self.path == f"/{TOKEN}/charts":
             return self.chart()
         jobs = {f"/{TOKEN}/design": (("current", "width", "length", "load"),

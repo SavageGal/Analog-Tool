@@ -86,6 +86,17 @@ td:first-child { font: inherit; white-space: normal; }
 .plain { margin-top: 12px; padding: 7px 12px; font: inherit; color: var(--green); background: none;
   border: 1px solid var(--green); border-radius: 4px; cursor: pointer; }
 .keep { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: -8px 0 22px; }
+.change { margin-top: 40px; }
+.change > p { max-width: 80ch; margin: 8px 0 0; }
+.change .two { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; margin-top: 10px; }
+.change .two > div { min-width: 0; overflow-x: auto; }
+.change td input { width: 96px; padding: 5px 8px; font: 600 16px var(--figure); color: inherit; text-align: right; background: #fff; border: 1px solid #87958b; border-radius: 4px; }
+.change td input:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
+.change td input.moved { border-color: #257de0; background: #eef5fe; }
+.change td { padding: 5px 0 5px 10px; font-size: 16px; }
+.change td:first-child { padding-left: 0; }
+.change .far { overflow-wrap: anywhere; }
+@media (max-width: 860px) { .change .two { grid-template-columns: 1fr; } }
 .keep[hidden] { display: none; }
 .charts { display: grid; grid-template-columns: 220px 1fr; gap: 28px; align-items: start; }
 .charts .plots { margin-top: 0; }
@@ -1256,7 +1267,7 @@ function page(id, address, fields, draw) {
   async function run() {
     clearTimeout(timer);
     const mine = ++latest, asked = {};
-    shown = null;
+    shown = null; if (api.follow) api.follow();
     live(false); for (const e of [again, chance, hiss]) if (e) e.classList.add("stale");
     for (const [name, input] of Object.entries(fields)) {
       const text = $(input).value.trim().replace(",", ".");
@@ -1280,7 +1291,7 @@ function page(id, address, fields, draw) {
     if (d.error) return problem(d.error, d.details);
     const trouble = draw(d, { ...asked, ...d.aim });
     problem(trouble); live(!trouble);
-    if (!trouble) shown = d.number;
+    if (!trouble) { shown = d.number; if (api.follow) api.follow(); }
     if (trouble || !again) return;
     const check = async what => {              // null if it failed or a newer request is on its way
       try {
@@ -1319,7 +1330,7 @@ function page(id, address, fields, draw) {
   form.addEventListener("input", e => { extra = {}; clearTimeout(timer); timer = setTimeout(run, e.target.type === "checkbox" ? 0 : 350); });
   form.addEventListener("submit", e => { e.preventDefault(); run(); });
   view.querySelectorAll("[data-set]").forEach(b => b.addEventListener("click", () => set(b.dataset.set.split(","), b.dataset.offset)));
-  return { run, set, also(more) { extra = more; run(); }, address,
+  const api = { run, set, also(more) { extra = more; run(); }, address,
     get shown() { return shown; },
     values: () => Object.fromEntries(Object.entries(fields).map(([name, input]) => [name, $(input).value.trim()])),
     restore(d) {
@@ -1328,6 +1339,7 @@ function page(id, address, fields, draw) {
       if (again) view.querySelector(".check input").checked = d.everywhere;
       extra = d.length ? { length: d.length } : {}; run();
     } };
+  return api;
 }
 
 const sizing = page("view-size", "size", { gain: "t-gain", bandwidth: "t-bandwidth", load: "t-load" }, showSize);
@@ -1468,6 +1480,78 @@ $("to-opamp").addEventListener("click", () => {
   seen.add("opamp"); open("opamp"); scrollTo(0, 0);
   opamps.set([filtered.opamp_gain, +(filtered.opamp_speed / 1e6).toPrecision(4), +(filtered.opamp_load * 1e12).toPrecision(4), 60, 15]);
 });
+/* ---------- change a size ---------- */
+const PARTS = { pair_width: ["Pair, width", "µm"], pair_length: ["Pair, length", "µm"], mirror_width: ["Mirror, width", "µm"], mirror_length: ["Mirror, length", "µm"],
+  tail_width: ["Tail and reference, width", "µm"], reference: ["Reference current", "µA"], driver_width: ["Driver, width", "µm"], driver_length: ["Driver, length", "µm"],
+  source_width: ["Current source, width", "µm"], capacitor: ["Capacitor", "pF"], resistor: ["Series resistor", "kΩ"] };
+const WHY = {
+  pair: { pair_width: "A wider pair gets more gm from the same current, so the gain and speed rise.",
+    pair_length: "A longer pair loses less signal inside itself, so the gain rises. At the same width it has less gm, so the speed falls.",
+    mirror_width: "A wider mirror needs less gate voltage, so the output can go higher.",
+    mirror_length: "A shorter mirror loses more signal inside itself, so the gain falls. A longer one is slower and needs more gate voltage, so the phase margin and the highest output fall.",
+    tail_width: "The tail and its reference change together, so the current barely moves. A wider tail only needs less voltage.",
+    reference: "More current makes the pair faster but gives less gain, because gm grows more slowly than the current." },
+  opamp: { pair_width: "A wider pair gets more gm from the same current. The op-amp is faster, but the capacitor now sees more signal, so the phase margin falls.",
+    pair_length: "A longer pair at the same width has less gm, so the op-amp is slower.",
+    mirror_width: "The mirror’s gate voltage also sets the driver’s. When the two no longer agree, the op-amp corrects it with a steady offset at its input.",
+    mirror_length: "A longer mirror loses less signal inside itself, so the first stage gives more gain.",
+    tail_width: "The second stage copies the reference. A wider tail and reference make its copy smaller, so it runs on less current and the phase margin falls.",
+    reference: "Every current follows the reference. More makes the op-amp faster and uses more power.",
+    driver_width: "A wider driver gets more gm from the same current, so the phase margin rises. It also needs less voltage, so the output can go higher.",
+    driver_length: "A longer driver loses less signal inside itself, so the gain rises. At the same width it has less gm, so the phase margin falls.",
+    source_width: "This sets the current in the second stage. More current gives more phase margin for more power.",
+    capacitor: "A larger capacitor slows the op-amp down and makes it steadier: less speed, more phase margin.",
+    resistor: "This resistor cancels part of the delay in the second stage. A larger one adds phase margin here." } };
+for (const [name, tool, where] of [["pair", pairs, "view-pair"], ["opamp", opamps, "view-opamp"]]) {
+  const view = $(where), mine = Object.keys(WHY[name]);
+  view.querySelector(".working").insertAdjacentHTML("beforebegin", `<section class="change stale"><h2>Change a size</h2>
+    <p>The app picked every size for a reason. Type another one and see what it was doing.</p>
+    <div class="two"><div><table><thead><tr><th scope="col">Part</th><th scope="col">The app’s</th><th scope="col">Yours</th><th scope="col"></th></tr></thead><tbody class="parts">
+    ${mine.map(k => `<tr><td>${PARTS[k][0]}</td><td></td><td><input data-part="${k}" inputmode="decimal" aria-label="${PARTS[k][0]}, ${PARTS[k][1]}"></td><td>${PARTS[k][1]}</td></tr>`).join("")}</tbody></table></div>
+    <div><table><thead><tr><th scope="col">Result</th><th scope="col">The app’s</th><th scope="col"><i class="key sim"></i>Yours</th><th scope="col"></th></tr></thead><tbody class="moved-rows"></tbody></table>
+    <p class="legend">The output range is where the gain stays at half or more of its normal value.</p><p class="far" role="alert" hidden></p><p class="why" aria-live="polite"></p>
+    <button type="button" class="plain back">Back to the app’s sizes</button> <button type="button" class="plain out">Export this version</button></div></div></section>`);
+  const box = view.querySelector(".change"), inputs = [...box.querySelectorAll("input")], short = v => String(+v.toPrecision(3));
+  let app = null, number = null, timer, turn = 0, last = null, good = false;
+  const moved = () => Object.fromEntries(inputs.filter(i => app && i.value.trim() !== short(app[i.dataset.part])).map(i => [i.dataset.part, i.value.trim().replace(",", ".")]));
+  const swing = s => s ? `${s[0].toFixed(2)} to ${s[1].toFixed(2)} V` : "None";
+  async function change() {
+    const t = ++turn, changes = moved();
+    inputs.forEach(i => i.classList.toggle("moved", i.dataset.part in changes));
+    good = false; box.querySelector(".out").disabled = true;
+    box.querySelector(".moved-rows").classList.add("stale");
+    const r = await send("change", { tool: name, number, changes });
+    if (t !== turn || number !== tool.shown) return;
+    const bad = box.querySelector(".far[role]"), any = Object.keys(changes).length > 0;
+    bad.hidden = !r.error; bad.textContent = r.error || "";
+    box.classList.remove("stale");
+    box.querySelector(".moved-rows").classList.toggle("stale", !!r.error);
+    box.querySelector(".back").disabled = !any; box.querySelector(".out").disabled = !any || !!r.error;
+    box.querySelector(".why").textContent = any && last && !r.error ? WHY[name][last] : any ? "" : "Nothing is changed yet.";
+    if (r.error) return;
+    good = true;
+    if (!app) {
+      app = r.values;
+      inputs.forEach(i => { const v = short(app[i.dataset.part]); i.value = v; i.closest("tr").children[1].textContent = v; });
+    }
+    const a = r.before, b = r.after, supply = s => (s.supply_current ?? s.tail_current);
+    const rows = [["Voltage gain", s => s.gain, v => digits(v) + "×"], ["Speed, where gain is 1", s => s.speed, v => unit(v, "Hz")], ["Phase margin", s => s.phase_margin, v => Math.round(v) + "°"],
+      ...(name === "opamp" ? [["Overshoot after a step", s => s.overshoot * 100, v => v < .05 ? "None" : digits(v, 2) + "%"], ["Settles to within 1% in", s => s.settling, v => unit(v, "s")]] : []),
+      ["Supply current", supply, v => unit(v, "A")], ["Transistor area", s => s.area, v => digits(v) + " µm²"]];
+    box.querySelector(".moved-rows").innerHTML = rows.map(([label, get, say]) => {
+      const [p, q] = [get(a), get(b)], by = (q / p - 1) * 100;
+      return `<tr><td>${label}</td><td>${p === null ? "–" : say(p)}</td><td>${q === null ? "–" : say(q)}</td><td>${any && p && q !== null && Math.abs(by) >= .5 && Math.abs(by) < 1000 ? (by > 0 ? "+" : "−") + digits(Math.abs(by), 2) + "%" : ""}</td></tr>`;
+    }).join("") + `<tr><td>Output range</td><td>${swing(a.swing)}</td><td>${swing(b.swing)}</td><td></td></tr>`;
+  }
+  box.addEventListener("input", e => { last = e.target.dataset.part; clearTimeout(timer); timer = setTimeout(change, 350); });
+  box.querySelector(".back").addEventListener("click", () => { inputs.forEach(i => { i.value = short(app[i.dataset.part]); }); last = null; change(); });
+  box.querySelector(".out").addEventListener("click", () => { scrollTo(0, 0); if (good) keep("export", true); });
+  tool.follow = () => {                                  // a new design is on the page
+    turn++; box.classList.add("stale");
+    if (tool.shown) { number = tool.shown; app = null; last = null; change(); }
+  };
+}
+
 /* ---------- save, reopen and export ---------- */
 function suggest() {
   const v = TABS[now][0].values(), title = TABS[now][1];
@@ -1479,14 +1563,14 @@ async function send(path, body) {
   try { return await (await fetch(path, body && { method: "POST", body: JSON.stringify(body) })).json(); }
   catch { return { error: "The app has stopped. Close this window and open it again." }; }
 }
-async function keep(what) {
-  const tool = TABS[now][0], name = $("keep-name").value.trim() || $("keep-name").placeholder, key = what + name;
+async function keep(what, changed = false) {
+  const tool = TABS[now][0], name = ($("keep-name").value.trim() || $("keep-name").placeholder) + (changed ? " changed" : ""), key = what + name;
   if (!tool.shown) return keepSay("There is no finished design to keep yet.");
   const replace = replacing === key;
   keepSay(what === "save" ? "Saving." : "Exporting. This can take a few seconds.");
-  const r = await send(what, { tool: tool.address, number: tool.shown, name, replace });
+  const r = await send(what, { tool: tool.address, number: tool.shown, name, changed, replace });
   if (r.taken) {
-    keepSay(`“${name}” already exists. Choose ${what === "save" ? "Save" : "Export for ngspice"} again to replace it.`);
+    keepSay(`“${name}” already exists. Choose ${what === "save" ? "Save" : changed ? "Export this version" : "Export for ngspice"} again to replace it.`);
     replacing = key;
   } else keepSay(r.error || `${what === "save" ? "Saved" : "Exported"} to ${r.file}`);
 }

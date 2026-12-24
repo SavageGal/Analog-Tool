@@ -1,5 +1,13 @@
 # Changes
 
+## 0.12.0
+
+- New on the differential pair and op-amp pages: change any size, and see the result next to the
+  app's own design. The page says what that size does. You can export your version too.
+- Both pages now show the output range: how low and how high the output can go before the
+  gain drops to half.
+- New guide on changing sizes, with experiments to predict before you try them.
+
 ## 0.11.0
 
 - New page: transistor charts. They show the gain, speed and current of a transistor at every

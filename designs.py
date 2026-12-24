@@ -130,14 +130,14 @@ def number(value):
 
 # ---------------------------------------------------------------------- export
 
-def export(name, tool, asked, d, sim, checks, replace=False):
+def export(name, tool, asked, d, sim, checks, replace=False, changed=False):
     """Write a zip with the circuit, its models and a report. Returns its path, or None."""
     name = file_name(name)
     path = folder() / f"{name}.zip"
     data = BytesIO()
     with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(f"{name}/circuit.cir", circuit(name, tool, asked, d))
-        z.writestr(f"{name}/report.html", report(name, tool, asked, d, sim, checks))
+        z.writestr(f"{name}/report.html", report(name, tool, asked, d, sim, checks, changed))
         z.writestr(f"{name}/README.txt", ABOUT)
         for model in MODELS:
             z.write(HERE / "models" / model, f"{name}/models/{model}")
@@ -223,7 +223,11 @@ def results(tool, sim):
                 ("Overshoot after a step", f"{sim['overshoot'] * 100:.2g} %"),
                 ("Supply current", unit(sim["supply_current"], "A"))]
     rows = [gain, ("Speed, where the gain is 1", unit(sim["speed"], "Hz")),
-            ("Phase margin", f"{sim['phase_margin']:.0f} degrees")]
+            ("Phase margin", f"{sim['phase_margin']:.0f} degrees"
+             if math.isfinite(sim["phase_margin"]) else "none found")]
+    if "swing" in sim:
+        rows.append(("Output range with at least half the gain",
+                     f"{sim['swing'][0]:.2f} to {sim['swing'][1]:.2f} V" if sim["swing"] else "None"))
     if tool == "pair":
         return rows + [("Tail current", unit(sim["tail_current"], "A"))]
     return rows + [("Overshoot after a step", f"{sim['overshoot'] * 100:.2g} %"),
@@ -296,7 +300,7 @@ td:last-child,th:last-child{text-align:right}th{font-weight:400;color:#56635b}
 @media print{body{margin:0 auto;font-size:13px}td,th{padding:4px 0}}"""
 
 
-def report(name, tool, asked, d, sim, checks):
+def report(name, tool, asked, d, sim, checks, changed=False):
     def table(head, rows):
         def line(cells, kind):
             return "<tr>" + "".join(f"<{kind}>{html.escape(str(c))}</{kind}>"
@@ -314,6 +318,7 @@ def report(name, tool, asked, d, sim, checks):
 <html lang="en"><meta charset="utf-8"><title>{html.escape(name)}</title><style>{STYLE}</style>
 <h1>{html.escape(name)}</h1>
 <p>{TITLES[tool]}, SKY130 process, 1.8 V supply. {time.strftime("%Y-%m-%d")}</p>
+{"<p>Some sizes were changed by hand, so this may miss its targets.</p>" if changed else ""}
 <h2>{"What was entered" if tool == "design" else "Targets"}</h2>{table(("", "Value"), wanted)}
 <h2>Simulated results</h2><p>Typical transistors at 27 °C.</p>
 {table(("Result", "Value"), results(tool, sim))}

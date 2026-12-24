@@ -1,14 +1,14 @@
 # Handoff
 
-Updated for version 0.11.0, 24 December 2026. Update this file with every build.
+Updated for version 0.12.0, 24 December 2026. Update this file with every build.
 
 ## Where things stand
 
 - **Goal:** an efficient Windows app for learning and doing analog circuit design,
   which anyone can download.
-- **Latest build:** 0.11.0 adds charts of what a transistor offers at each gm/ID. Since 0.4.0, GitHub tests each version on
+- **Latest build:** 0.12.0 lets people change any size of a pair or op-amp and compare the results. Since 0.4.0, GitHub tests each version on
   real Windows and publishes it by itself.
-- **Next:** add what other tools offer and this one lacks, in this order: changing a size to see what happens; variation
+- **Next:** add what other tools offer and this one lacks, in this order: variation
   in the supply, resistors and capacitors; more filters; more circuits.
 
 | Step | What | State |
@@ -25,7 +25,8 @@ Updated for version 0.11.0, 24 December 2026. Update this file with every build.
 | 7 | Noise | Done, 0.9.0 |
 | 8 | Save, reopen and export designs | Done, 0.10.0 |
 | 9 | Transistor charts | Done, 0.11.0 |
-| 10 | Change a size and see what happens, and show the output swing | Next |
+| 10 | Change a size and see what happens, and show the output swing | Done, 0.12.0 |
+| 11 | Variation in the supply, resistors and capacitors | Next |
 
 ## How it works
 
@@ -91,6 +92,14 @@ the page hasn't finished, so its report is complete.
 Each table covers one set of voltages, which the page states next to the transistor's name. The page itself
 finds the values at the chosen gm/ID, with the same method as `charts.at`.
 
+After each pair or op-amp design, the page asks for `/change` without any changes, which gives it the sizes and results
+to compare with. Each edit asks again. `change.py` copies the design, replaces those sizes and
+simulates it. It doesn't size anything again. The sentence for each size is in `WHY` in `ui.html`, and
+`test_change.py` checks that the simulator agrees with each one. Saving a design doesn't keep these changes, but exporting your version does.
+
+For the output range, a perfect helper amplifier drives the input so that the output goes to each voltage in
+turn. The gain there is the slope of the output against that input.
+
 The app itself uses only Python's standard library. Keep it that way if you can,
 because every added package has to be bundled into the installer.
 
@@ -111,7 +120,8 @@ version back, don't push the new `VERSION` yet.
 ## Testing
 
 Run `test_sizing.py`, `test_diffpair.py`, `test_opamp.py`, `test_filter.py`,
-`test_corners.py`, `test_mismatch.py`, `test_noise.py`, `test_designs.py` and `test_charts.py` first. The first four size 20 to 25
+`test_corners.py`, `test_mismatch.py`, `test_noise.py`, `test_designs.py`, `test_charts.py` and
+`test_change.py` first. The first four size 20 to 25
 random targets and simulate every one.
 
 Then install the build. On the sizing page, the first design should be 9.45 um by

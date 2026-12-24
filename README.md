@@ -23,10 +23,12 @@ can resize it to pass everywhere. The differential pair and the op-amp are also 
 random differences between their transistors, which shows how large their offset can get. Every page also shows how much noise the design adds, and
 which parts cause it.
 
+On the differential pair and op-amp pages, you can also change any size and see what it was doing.
+
 You can save a design and open it again, or export it with its transistor models and a one-page report, to run in ngspice
 without this app.
 
-Version 0.11 covers four circuits: the common-source amplifier, the differential pair, the
+Version 0.12 covers four circuits: the common-source amplifier, the differential pair, the
 two-stage op-amp and the Sallen-Key low-pass filter.
 
 ![The app designing a 1 MHz low-pass filter](docs/screenshot.png)
@@ -61,6 +63,8 @@ You need Python 3.8 or newer and [ngspice](https://ngspice.sourceforge.io/downlo
     python test_noise.py     checks the noise
     python charts.py         prints the transistor charts as text
     python test_charts.py    checks the charts against simulations
+    python change.py         changes a size of the starting design and compares the results
+    python test_change.py    checks changing a size, and the output range
     python test_designs.py   checks saved designs, and runs exported circuits elsewhere
 
 Add `--help` to any of the calculators for its options.
@@ -81,6 +85,7 @@ Add `--help` to any of the calculators for its options.
 | `noise.py` | Works out how much noise a design adds, and where it comes from |
 | `designs.py` | Saves designs, opens them again, and exports them |
 | `charts.py` | Works out the transistor charts |
+| `change.py` | Simulates a design with changed sizes, and finds its output range |
 | `make_table.py` | Simulates transistors to make the tables the calculators read |
 | `app.py` | Opens the window and connects it to the tools |
 | `ui.html` | Everything you see in the window |
@@ -95,6 +100,7 @@ Add `--help` to any of the calculators for its options.
 | `docs/step-7-noise.md` | How noise works, with an example |
 | `docs/step-8-export.md` | How to read and run an exported circuit |
 | `docs/step-9-charts.md` | How to read the transistor charts, with an example |
+| `docs/step-10-change-a-size.md` | Experiments with changing sizes |
 | `HANDOFF.md` | Where the project stands and how to continue it |
 | `CHANGELOG.md` | What changed in each version |
 | `packaging/build_windows.py` | Builds the installer |
