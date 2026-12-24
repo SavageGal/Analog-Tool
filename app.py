@@ -2,8 +2,8 @@
 
 Double-clicking the app runs this file. It starts a small web server that only
 this computer can reach, shows ui.html in its own window, and runs the
-simulations in amplifier.py, sizing.py, diffpair.py, opamp.py, filter.py, corners.py and
-mismatch.py when the window asks.
+simulations in amplifier.py, sizing.py, diffpair.py, opamp.py, filter.py, cascade.py,
+corners.py and mismatch.py when the window asks.
 It stops by itself when the window is closed.
 
 For development:  python app.py --no-window   (prints the address to open)
@@ -24,6 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import amplifier
+import cascade
 import change
 import charts
 import corners
@@ -236,7 +237,10 @@ class Handler(BaseHTTPRequestHandler):
                 f"/{TOKEN}/opamp": (("gain", "speed", "load", "margin", "gmid"),
                                     opamp.check_targets, opamp.run_opamp),
                 f"/{TOKEN}/filter": (("cutoff", "q", "cap", "load", "within"),
-                                     lowpass.check_targets, lowpass.run_filter)}
+                                     lowpass.check_targets, lowpass.run_filter),
+                f"/{TOKEN}/chain": (("kind", "shape", "order", "cutoff", "upper", "within",
+                                     "cap", "load"),
+                                    cascade.check_targets, cascade.run_chain)}
         if self.path not in jobs:
             return self.send(404, b"{}")
         names, check, run = jobs[self.path]

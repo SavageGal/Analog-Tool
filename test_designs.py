@@ -13,6 +13,7 @@ import zipfile
 from pathlib import Path
 
 import amplifier
+import cascade
 import corners
 import designs
 import diffpair
@@ -28,7 +29,9 @@ CASES = {
     "opamp": ({"gain": 1000, "speed": 10, "load": 1, "margin": 60, "gmid": 15},
               opamp.run_opamp),
     "filter": ({"cutoff": 1, "q": 0.707, "cap": 1, "load": 1, "within": 5},
-               lowpass.run_filter)}
+               lowpass.run_filter),
+    "chain": ({"kind": 2, "shape": 0, "order": 2, "cutoff": 0.1, "upper": 1, "within": 5,
+               "cap": 1, "load": 1}, cascade.run_chain)}
 
 
 class Designs(unittest.TestCase):
@@ -58,12 +61,15 @@ class Designs(unittest.TestCase):
                 d, sim = result["chosen"], result["sim"]
                 self.assertTrue(designs.export(f"My {tool}", tool, asked, d, sim, {}))
                 found = self.run_exported(f"My {tool}")
-                self.assertAlmostEqual(found["v(out)"], sim["vout"], delta=0.002)
+                self.assertAlmostEqual(found.get("v(out)", found.get("v(out2)")), sim["vout"], delta=0.002)
                 self.assertAlmostEqual(found["gain"] / sim["gain"], 1, delta=0.005)
                 if tool == "size":
                     self.assertAlmostEqual(found["bandwidth"] / sim["bandwidth"], 1, delta=0.01)
                 elif tool == "filter":
                     self.assertAlmostEqual(found["cutoff"] / sim["half_power"], 1, delta=0.01)
+                elif tool == "chain":
+                    for edge in ("low_edge", "high_edge"):
+                        self.assertAlmostEqual(found[edge] / sim[edge], 1, delta=0.01)
                 else:
                     self.assertAlmostEqual(found["speed"] / sim["speed"], 1, delta=0.01)
                     self.assertAlmostEqual(found["phase_margin"], sim["phase_margin"], delta=1)

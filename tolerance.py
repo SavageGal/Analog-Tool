@@ -19,6 +19,7 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 
+import cascade
 import filter as lowpass
 from amplifier import VDD, SpiceError, conditions
 from corners import SIMULATE
@@ -27,7 +28,8 @@ LIMITS = {"supply": 0.10, "reference": 0.15, "resistor": 0.15, "capacitor": 0.10
 PARTS = {"size": ("supply", "reference", "resistor"),
          "pair": ("supply", "reference"),
          "opamp": ("supply", "reference", "resistor", "capacitor"),
-         "filter": ("supply", "reference", "resistor", "capacitor")}
+         "filter": ("supply", "reference", "resistor", "capacitor"),
+         "chain": ("supply", "reference", "resistor", "capacitor")}
 
 
 def off(tool, d, scale):
@@ -40,15 +42,18 @@ def off(tool, d, scale):
     if tool == "opamp":
         return {**d, "tail_current": d["tail_current"] * current,
                 "resistor": d["resistor"] * r, "cap": d["cap"] * c}
+    if tool == "chain":
+        return {**d, "stages": [off("stage", stage, scale) for stage in d["stages"]]}
+    resistors = {key: d[key] * r for key in ("r", "r1", "r2") if key in d}
     # The input of the op-amp is part of C2, but it is made of transistors
-    return {**d, "opamp": off("opamp", d["opamp"], scale), "r": d["r"] * r,
+    return {**d, **resistors, "opamp": off("opamp", d["opamp"], scale),
             "c1": d["c1"] * c, "c2": (d["c2"] - d["input_c"]) * c + d["input_c"]}
 
 
 def sweep(tool, d, load):
     """`load` is in pF. Returns {"rows": one part off at a time, "mixes": all of them off}.
 
-    Each has `off`, such as {"supply": -0.1}, and the results. For the filter there is also
+    Each has `off`, such as {"supply": -0.1}, and the results. For filters there is also
     `band`: the lowest and highest gain of all the mixes at each frequency.
     """
     parts = PARTS[tool]
@@ -61,8 +66,9 @@ def sweep(tool, d, load):
         conditions.set(("tt", 27, VDD * (1 + change.get("supply", 0)), f"off{n}"))
         changed = off(tool, d, {part: 1 + x for part, x in change.items()})
         try:
-            if tool == "filter":
-                sim, gain, _ = lowpass.simulate(changed, load * 1e-12)
+            if tool in ("filter", "chain"):
+                simulate = lowpass.simulate if tool == "filter" else cascade.simulate
+                sim, gain, *_ = simulate(changed, load * 1e-12)
                 if n >= len(single):
                     curves.append(gain)
             else:
@@ -91,13 +97,15 @@ def main():
     start = {"size": lambda: sizing.run_sizing(10, 20, 1),
              "pair": lambda: diffpair.run_pair(40, 10, 1, 15),
              "opamp": lambda: opamp.run_opamp(1000, 10, 1, 60, 15),
-             "filter": lambda: lowpass.run_filter(1, 0.707, 1, 1, 5)}
+             "filter": lambda: lowpass.run_filter(1, 0.707, 1, 1, 5),
+             "chain": lambda: cascade.run_chain(0, 0, 4, 0.1, 1, 5, 1, 1)}
     parser = argparse.ArgumentParser(description="Check the starting design of a tool.")
     parser.add_argument("--tool", choices=PARTS, default="opamp")
     tool = parser.parse_args().tool
     found = sweep(tool, start[tool]()["chosen"], 1)
     keys = {"size": ("gain", "bandwidth"), "pair": ("gain", "speed"),
-            "opamp": ("gain", "speed", "phase_margin"), "filter": ("half_power", "error")}[tool]
+            "opamp": ("gain", "speed", "phase_margin"), "filter": ("half_power", "error"),
+            "chain": ("high_edge", "error")}[tool]
     print(f"{'':36}" + "".join(f"{key:>14}" for key in keys))
     for row in found["rows"] + found["mixes"]:
         name = ", ".join(f"{part[:9]} {x:+.0%}" for part, x in row["off"].items())

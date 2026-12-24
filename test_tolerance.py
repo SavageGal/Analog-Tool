@@ -6,6 +6,7 @@
 import math
 import unittest
 
+import cascade
 import corners
 import diffpair
 import filter as lowpass
@@ -16,7 +17,8 @@ from amplifier import OUT
 
 DESIGNS = {"size": sizing.run_sizing(10, 20, 1), "pair": diffpair.run_pair(40, 10, 1, 15),
            "opamp": opamp.run_opamp(1000, 10, 1, 60, 15),
-           "filter": lowpass.run_filter(1, 0.707, 1, 1, 5)}
+           "filter": lowpass.run_filter(1, 0.707, 1, 1, 5),
+           "chain": cascade.run_chain(2, 0, 2, 0.1, 1, 5, 1, 1)}
 
 
 class Tolerance(unittest.TestCase):
@@ -50,6 +52,9 @@ class Tolerance(unittest.TestCase):
             for way in (-1, 1):
                 moved = self.row("filter", part, way)["half_power"] / cutoff
                 self.assertAlmostEqual(moved * (1 + way * limit), 1, delta=0.03)
+            for edge in ("low_edge", "high_edge"):              # both edges of a band move
+                moved = self.row("chain", part, 1)[edge] / DESIGNS["chain"]["sim"][edge]
+                self.assertAlmostEqual(moved * (1 + limit), 1, delta=0.03)
         for f, low, high in self.found["filter"]["band"]:
             self.assertLessEqual(low, high)
 

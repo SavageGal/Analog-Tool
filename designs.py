@@ -23,7 +23,8 @@ import noise
 from amplifier import HERE, NFET, PFET
 
 TITLES = {"design": "One-transistor amplifier, sized by hand", "size": "One-transistor amplifier",
-          "pair": "Differential pair", "opamp": "Two-stage op-amp", "filter": "Low-pass filter"}
+          "pair": "Differential pair", "opamp": "Two-stage op-amp", "filter": "Low-pass filter",
+          "chain": "Filter with several stages"}
 # What each page asks for: its name in the file, its label and its unit
 TARGETS = {
     "design": [("current", "Drain current", "uA"), ("width", "Transistor width", "um"),
@@ -37,7 +38,14 @@ TARGETS = {
               ("gmid", "gm/ID of the pair", "per volt")],
     "filter": [("cutoff", "Cutoff", "MHz"), ("q", "Sharpness, Q", ""),
                ("cap", "Smaller capacitor", "pF"), ("load", "Load capacitor", "pF"),
-               ("within", "Largest gain error", "%")]}
+               ("within", "Largest gain error", "%")],
+    "chain": [("kind", "Kind", ""), ("shape", "Shape", ""), ("order", "Order", ""),
+              ("cutoff", "Cutoff, or lower edge", "MHz"), ("upper", "Upper edge", "MHz"),
+              ("within", "Largest gain error", "%"), ("cap", "Smallest capacitor", "pF"),
+              ("load", "Load capacitor", "pF")]}
+# Choices that the page sends as numbers
+CHOICES = {"kind": ("Low-pass", "High-pass", "Band-pass"),
+           "shape": ("Butterworth", "Bessel", "Chebyshev, 0.5 dB")}
 MODELS = ["nfet_01v8.spice", f"{NFET}__tt.corner.spice", f"{NFET}__tt.pm3.spice",
           "pfet_01v8_lvt.spice", f"{PFET}__tt.corner.spice", f"{PFET}__tt.pm3.spice",
           "LICENSE-SKY130.txt"]
@@ -160,9 +168,18 @@ ngspice: https://ngspice.sourceforge.io/download.html
 def circuit(name, tool, asked, d):
     """The circuit as a file that ngspice can run in any folder."""
     kind = "size" if tool == "design" else tool
+    if tool == "chain":
+        out = f"out{len(d['stages'])}"
+        inside = {"low": d["cutoff"] / 100, "high": d["cutoff"] * 10,
+                  "band": math.sqrt(d["cutoff"] * d["upper"])}[d["kind"]]
+        edges = {"low": [("high_edge", "fall=last")], "high": [("low_edge", "rise=1")],
+                 "band": [("low_edge", "rise=1"), ("high_edge", "fall=last")]}[d["kind"]]
+        chain = "\n".join([f"meas ac gain find vm({out}) at={inside:.6g}",
+                           "let level = gain / sqrt(2)",
+                           *(f"meas ac {name} when vm({out})=level {way}" for name, way in edges)])
     lines = noise.circuit(kind, d, asked["load"] * 1e-12)[0].replace('"../models/', '"models/')
     title = re.sub(r"[^\x20-\x7e]", "?", name)
-    start, measure = {
+    start, measure = (d["cutoff"] / 100, chain) if tool == "chain" else {
         "size": (1e3, """meas ac gain find vm(out) at=1000
 let level = gain / sqrt(2)
 meas ac bandwidth when vm(out)=level fall=1"""),
@@ -185,7 +202,7 @@ print phase_margin""")
 .control
 set units=degrees
 op
-print v(out)
+print v({out if tool == "chain" else "out"})
 ac dec 100 {start:.6g} 10g
 {measure}
 .endc
@@ -217,6 +234,14 @@ def results(tool, sim):
         return [gain, ("Bandwidth", unit(sim["bandwidth"], "Hz")),
                 ("Output voltage", unit(sim["vout"], "V")),
                 ("Current", unit(sim["current"], "A"))]
+    if tool == "chain":
+        rows = [(label, unit(sim[key], "Hz")) for key, label in
+                (("low_edge", "Lower edge, where the gain is 71%"),
+                 ("high_edge", "Upper edge, where the gain is 71%")) if key in sim]
+        rows.append(("Largest gain error between the edges", f"{sim['error'] * 100:.2g} %"))
+        if "overshoot" in sim:
+            rows.append(("Overshoot after a step", f"{sim['overshoot'] * 100:.2g} %"))
+        return rows + [("Supply current", unit(sim["supply_current"], "A"))]
     if tool == "filter":
         return [("Where the gain falls to 71%", unit(sim["half_power"], "Hz")),
                 ("Largest gain error below that", f"{sim['error'] * 100:.2g} %"),
@@ -248,6 +273,18 @@ def parts(tool, d):
         return [("R1, R2", "Resistors", unit(d["r"], "Ω")), ("C1", "Capacitor", unit(d["c1"], "F")),
                 ("C2", "Capacitor, less the op-amp's input", unit(d["c2"] - d["input_c"], "F")),
                 *parts("opamp", d["opamp"])]
+    if tool == "chain":
+        rows = []
+        for n, s in enumerate(d["stages"], 1):
+            way = "low-pass" if s["way"] == "low" else "high-pass"
+            rows += [(f"Stage {n}", f"{way.capitalize()}, Q {s['q']:.3f}", unit(s["f0"], "Hz")),
+                     (f"R{n}a", "Resistor", unit(s["r1"], "Ω")),
+                     (f"R{n}b", "Resistor", unit(s["r2"], "Ω")),
+                     (f"C{n}a", "Capacitor", unit(s["c1"], "F")),
+                     (f"C{n}b", "Capacitor", unit(s["c2"] - s["input_c"], "F"))]
+            rows += [(f"{names} in opamp{n}", what, value)
+                     for names, what, value in parts("opamp", s["opamp"])]
+        return rows
     rows = [("M1, M2", "Pair, NMOS", size(d["pair"], d["length"])),
             ("M3, M4", "Mirror, low-threshold PMOS", size(d["mirror"], d["mirror"]["length"]))]
     tail = size(d["tail"], noise.TAIL_LENGTH)
@@ -317,7 +354,9 @@ def report(name, tool, asked, d, sim, checks, changed=False):
         return ("<table><thead>" + line(head, "th") + "</thead><tbody>"
                 + "".join(line(row, "td") for row in rows) + "</tbody></table>")
 
-    wanted = [(label, f"{asked[key]:g} {u}".strip()) for key, label, u in TARGETS[tool]]
+    wanted = [(label, CHOICES[key][int(asked[key])] if key in CHOICES
+               else f"{asked[key]:g} {u}".strip()) for key, label, u in TARGETS[tool]
+              if key != "upper" or CHOICES["kind"][int(asked["kind"])] == "Band-pass"]
     if asked.get("offset"):
         wanted.append(("Largest offset", f"{asked['offset']:g} mV"))
     if asked.get("everywhere"):

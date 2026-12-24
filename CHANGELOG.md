@@ -1,5 +1,12 @@
 # Changes
 
+## 0.14.0
+
+- New page: more filters. Low-pass, high-pass and band-pass, with up to three stages for each edge.
+- Choose the shape: Butterworth (flattest), Bessel (cleanest step) or Chebyshev (sharpest corner).
+- These filters get the same checks as the other designs, and you can save and export them too.
+- New guide on stages and shapes, with an example to work out on paper.
+
 ## 0.13.0
 
 - Every design is now also checked with the supply, reference current, resistors and capacitors

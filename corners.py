@@ -17,6 +17,7 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 
+import cascade
 import diffpair
 import filter as lowpass
 import opamp
@@ -69,7 +70,8 @@ quit
 SIMULATE = {"size": amplifier,
             "pair": lambda d, load_c: diffpair.simulate(d, load_c)[0],
             "opamp": lambda d, load_c: opamp.simulate(d, load_c)[0],
-            "filter": lambda d, load_c: lowpass.simulate(d, load_c)[0]}
+            "filter": lambda d, load_c: lowpass.simulate(d, load_c)[0],
+            "chain": lambda d, load_c: cascade.simulate(d, load_c)[0]}
 
 
 def sweep(tool, design, load):
@@ -99,7 +101,7 @@ TARGETS = {"size": [("gain", "gain", 1), ("bandwidth", "bandwidth", 1e6)],
            "pair": [("gain", "gain", 1), ("speed", "speed", 1e6)],
            "opamp": [("gain", "gain", 1), ("speed", "speed", 1e6),
                      ("margin", "phase_margin", 1)],
-           "filter": [("within", "error", 0.01)]}
+           "filter": [("within", "error", 0.01)], "chain": [("within", "error", 0.01)]}
 TRIES = 8
 CLOSE = 0.995                           # near enough to count as reached
 

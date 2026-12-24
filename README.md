@@ -1,6 +1,6 @@
 # Analog Design Tool
 
-A Windows app for learning and doing analog circuit design. It has six tools:
+A Windows app for learning and doing analog circuit design. It has seven tools:
 
 - **Size an amplifier.** Enter the gain, bandwidth and load you need. The app
   finds transistor sizes that reach them, simulates the one you choose, and shows the
@@ -15,6 +15,8 @@ A Windows app for learning and doing analog circuit design. It has six tools:
 - **Design a filter.** Enter the cutoff frequency, sharpness and accuracy. The app works out
   the parts of an active low-pass filter, sizes the op-amp inside it, and compares it with
   a perfect one.
+- **More filters.** Choose low-pass, high-pass or band-pass, a shape (Butterworth, Bessel or Chebyshev) and how
+  steeply it should fall. The app works out up to six stages and the op-amp in each.
 - **Transistor charts.** See the gain, speed and current that one transistor offers at each gm/ID and length.
   Pick a point and use it in a design.
 
@@ -28,8 +30,8 @@ On the differential pair and op-amp pages, you can also change any size and see 
 You can save a design and open it again, or export it with its transistor models and a one-page report, to run in ngspice
 without this app.
 
-Version 0.13 covers four circuits: the common-source amplifier, the differential pair, the
-two-stage op-amp and the Sallen-Key low-pass filter.
+Version 0.14 covers four circuits: the common-source amplifier, the differential pair, the
+two-stage op-amp and Sallen-Key filters.
 
 ![The app designing a 1 MHz low-pass filter](docs/screenshot.png)
 
@@ -53,11 +55,13 @@ You need Python 3.8 or newer and [ngspice](https://ngspice.sourceforge.io/downlo
     python diffpair.py       sizes a differential pair and prints the result as text
     python opamp.py          sizes a two-stage op-amp and prints the result as text
     python filter.py         designs a low-pass filter and prints the result as text
+    python cascade.py        designs a filter with several stages, and prints it as text
     python amplifier.py      prints the hand comparison as text
     python test_sizing.py    checks the amplifier calculator against simulations
     python test_diffpair.py  checks the differential pair calculator the same way
     python test_opamp.py     checks the op-amp calculator the same way
     python test_filter.py    checks the filter calculator the same way
+    python test_cascade.py   checks filters with several stages, and their shapes
     python test_corners.py   checks the simulations in heat and cold
     python test_mismatch.py  checks the random differences between transistors
     python test_noise.py     checks the noise
@@ -81,6 +85,7 @@ Add `--help` to any of the calculators for its options.
 | `diffpair.py` | The differential pair calculator |
 | `opamp.py` | The two-stage op-amp calculator |
 | `filter.py` | The active filter calculator |
+| `cascade.py` | The calculator for filters with several stages |
 | `corners.py` | Checks a design in heat and cold, with fast and slow transistors |
 | `tolerance.py` | Checks a design with the supply, resistors and capacitors off |
 | `mismatch.py` | Checks a design with random differences between its transistors |
@@ -104,6 +109,7 @@ Add `--help` to any of the calculators for its options.
 | `docs/step-9-charts.md` | How to read the transistor charts, with an example |
 | `docs/step-10-change-a-size.md` | Experiments with changing sizes |
 | `docs/step-11-parts-that-are-off.md` | How the other parts vary, with an example |
+| `docs/step-12-more-filters.md` | Stages, shapes, high-pass and band-pass, with an example |
 | `HANDOFF.md` | Where the project stands and how to continue it |
 | `CHANGELOG.md` | What changed in each version |
 | `packaging/build_windows.py` | Builds the installer |

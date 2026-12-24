@@ -13,12 +13,13 @@ Noise is given as a density, in volts per square root of a hertz, because the am
 depends on how wide a range of frequencies you listen to. Independent noises add up as
 squares.
 
-To compare it with a signal, all noise is stated as if it came in at the input. For the
-filter, whose gain is 1, it is measured at the output instead.
+To compare it with a signal, all noise is stated as if it came in at the input. For
+filters, whose gain is 1, it is measured at the output instead.
 """
 
 import math
 
+import cascade
 import diffpair
 import filter as lowpass
 import opamp
@@ -39,6 +40,9 @@ GROUPS = {
     "filter": ("Vin", {"Resistors": ["r1", "r2"], "Op-amp’s pair": ["m1", "m2"],
                        "Op-amp’s mirror": ["m3", "m4"],
                        "Rest of the op-amp": ["m5", "m6", "m7", "m8", "rz"]})}
+GROUPS["chain"] = ("Vin", {"Resistors": ["r1", "r2"], "Op-amps’ pairs": ["m1", "m2"],
+                           "Op-amps’ mirrors": ["m3", "m4"],
+                           "Rest of the op-amps": ["m5", "m6", "m7", "m8", "rz"]})
 PMOS = {"m3", "m4"}                         # and m6 in the op-amp
 
 
@@ -60,7 +64,8 @@ Xopen in back out vdd ref opamp
 CL out 0 {load_c:.6g}
 Lback out back 1e12
 Cback back 0 1""", "xopen."
-    return f"{lowpass.circuit(d, load_c)}\nVin in 0 dc {VCM} ac 1", "xamp."
+    maker = lowpass if tool == "filter" else cascade
+    return f"{maker.circuit(d, load_c)}\nVin in 0 dc {VCM} ac 1", "xamp."
 
 
 def simulate(tool, d, load_c, top):
@@ -68,8 +73,12 @@ def simulate(tool, d, load_c, top):
     source, groups = GROUPS[tool]
     lines, inside = circuit(tool, d, load_c)
     columns = ["onoise_spectrum", "inoise_spectrum"]
-    for part in sum(groups.values(), []):
-        if part.startswith("r"):
+    stages = len(d["stages"]) if tool == "chain" else 1
+    for part, n in ((p, n) for parts in groups.values() for n in range(1, stages + 1)
+                    for p in parts):
+        if tool == "chain":
+            columns += chain_columns(part, n)
+        elif part.startswith("r"):
             columns.append(f"onoise_r.{inside}rz" if part == "rz" else f"onoise_{part}")
         else:
             device = PFET if part in PMOS or (part == "m6" and inside) else NFET
@@ -80,7 +89,7 @@ def simulate(tool, d, load_c, top):
 {lines}
 .control
 set wr_singlescale
-noise v(out) {source} dec 10 1 {top:.6g} 1
+noise v({f"out{stages}" if tool == "chain" else "out"}) {source} dec 10 1 {top:.6g} 1
 setplot noise1
 wrdata noise.txt {" ".join(columns)}
 quit
@@ -90,11 +99,11 @@ quit
     rows = run_spice("noise", text, ["noise.txt"])[0]
     spectrum, flicker = [], []
     for f, out, at_input, *rest in rows:
-        scale = 1.0 if tool == "filter" else (at_input / out) ** 2
+        scale = 1.0 if tool in ("filter", "chain") else (at_input / out) ** 2
         values, sums, slow = iter(rest), [], 0.0
         for parts in groups.values():
             total = 0.0
-            for part in parts:
+            for part in parts * stages:
                 total += next(values) ** 2
                 if part.startswith("m"):
                     slow += next(values) ** 2
@@ -102,6 +111,17 @@ quit
         spectrum.append([f, out * out * scale, *sums])
         flicker.append(slow * scale)
     return spectrum, flicker
+
+
+def chain_columns(part, n):
+    """The names of one part of stage n in ngspice's results."""
+    if part in ("r1", "r2"):
+        return [f"onoise_r{n}{'ab'[int(part[1]) - 1]}"]
+    if part == "rz":
+        return [f"onoise_r.xamp{n}.rz"]
+    device = PFET if part in PMOS or part == "m6" else NFET
+    name = f"xm8_{n}" if part == "m8" else f"xamp{n}.x{part}"
+    return [f"onoise.m.{name}.m{device}", f"onoise.m.{name}.m{device}.1overf"]
 
 
 # --------------------------------------------------------------------- by hand
@@ -143,6 +163,8 @@ def by_hand(tool, d):
         resistor = KT4 / d["rd"] / alone["transistor"]["gm"] ** 2
         return {**alone, "resistor": resistor}, \
             lambda f: at_gate(alone["transistor"], f) + resistor
+    if tool == "chain":
+        return chain_by_hand(d)
     amp = d["opamp"] if tool == "filter" else d
     low, vgs = amp["tail_voltage"], amp["mirror"]["vgs"]
     alone = measure({
@@ -168,6 +190,25 @@ def by_hand(tool, d):
                 + amplifier(f) * abs(through) ** 2)
 
     return {**alone, "ratio": ratio, "resistors": 2 * resistor}, output
+
+
+def chain_by_hand(d):
+    """Each stage's noise at its own output, and then through all the stages after it."""
+    amps = [by_hand("opamp", stage["opamp"])[1] for stage in d["stages"]]
+
+    def output(f):
+        total = 0.0
+        for stage, amplifier in zip(d["stages"], amps):
+            follow = 1 / (1 + 1j * f / stage["opamp"]["speed"])
+            signal, first, second, opamp_in = cascade.paths(f, stage["way"], stage, follow)
+            # R2 of a low-pass stage sits between the two inner nodes
+            other = first - second if stage["way"] == "low" else second
+            total = (total * abs(signal) ** 2 + KT4 / stage["r1"] * abs(first) ** 2
+                     + KT4 / stage["r2"] * abs(other) ** 2
+                     + amplifier(f) * abs(opamp_in) ** 2)
+        return total
+
+    return {}, output
 
 
 def at_gate(t, f):
@@ -198,8 +239,9 @@ def add_up(points, low, high):
 def check(tool, d, load):
     """Everything the page shows. `load` is in pF."""
     # The filter's own output decides what counts. For the others, stop where the gain ends.
-    high = {"size": "bandwidth", "pair": "speed", "opamp": "speed", "filter": "cutoff"}[tool]
-    high = d[high] * (100 if tool == "filter" else 1)
+    high = {"size": "bandwidth", "pair": "speed", "opamp": "speed", "filter": "cutoff",
+            "chain": "upper" if d.get("kind") == "band" else "cutoff"}[tool]
+    high = d[high] * (100 if tool in ("filter", "chain") else 1)
     spectrum, flicker = simulate(tool, d, load * 1e-12, high * 1.3)
     numbers, density = by_hand(tool, d)
     column = [row[0] for row in spectrum]

@@ -41,10 +41,12 @@ nav button[aria-selected=true] { color: var(--green); border-bottom-color: var(-
 .plots > .full { grid-column: 1 / -1; }
 
 label { display: block; margin-bottom: 14px; }
+label[hidden] { display: none; }
 .field { display: flex; margin-top: 4px; border: 1px solid #87958b; border-radius: 4px; }
 .field:focus-within { outline: 2px solid var(--green); outline-offset: 1px; }
 .field input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; padding: 7px 10px;
   color: inherit; font: 600 17px var(--figure); }
+.field select { flex: 1; min-width: 0; border: 0; outline: 0; background: none; padding: 8px 6px; font: inherit; color: var(--ink); }
 .field span { padding: 8px 10px 0 0; color: var(--soft); }
 .check { display: grid; grid-template-columns: auto 1fr; gap: 0 9px; margin-top: 18px; cursor: pointer; }
 .check input { width: 17px; height: 17px; margin: 3px 0 0; accent-color: var(--green); }
@@ -190,6 +192,7 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
     <button type="button" role="tab" id="tab-pair" aria-controls="view-pair" aria-selected="false" tabindex="-1">Size a differential pair</button>
     <button type="button" role="tab" id="tab-opamp" aria-controls="view-opamp" aria-selected="false" tabindex="-1">Size an op-amp</button>
     <button type="button" role="tab" id="tab-filter" aria-controls="view-filter" aria-selected="false" tabindex="-1">Design a filter</button>
+    <button type="button" role="tab" id="tab-chain" aria-controls="view-chain" aria-selected="false" tabindex="-1">More filters</button>
     <button type="button" role="tab" id="tab-charts" aria-controls="view-charts" aria-selected="false" tabindex="-1">Transistor charts</button>
   </nav>
   <div class="keep" id="keep">
@@ -553,6 +556,65 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
   </section>
   </div>
 
+  <div id="view-chain" role="tabpanel" aria-labelledby="tab-chain" hidden>
+  <div class="problem" role="alert" hidden></div>
+  <div class="bench wide">
+    <form autocomplete="off">
+      <label>What it keeps
+        <span class="field"><select id="n-kind"><option value="0">Slow signals (low-pass)</option><option value="1">Fast signals (high-pass)</option><option value="2">A band between two (band-pass)</option></select></span></label>
+      <label>Shape
+        <span class="field"><select id="n-shape"><option value="0">Butterworth, flattest</option><option value="1">Bessel, cleanest step</option><option value="2">Chebyshev, sharpest corner</option></select></span></label>
+      <label>Order, or how steeply it falls
+        <span class="field"><select id="n-order"><option value="2">2, one stage</option><option value="4" selected>4, two stages</option><option value="6">6, three stages</option></select></span></label>
+      <label><span id="n-edge">Cutoff frequency</span>
+        <span class="field"><input id="n-cutoff" inputmode="decimal" value="0.1"><span>MHz</span></span></label>
+      <label id="n-second" hidden>Upper edge
+        <span class="field"><input id="n-upper" inputmode="decimal" value="1"><span>MHz</span></span></label>
+      <label>Largest gain error allowed
+        <span class="field"><input id="n-within" inputmode="decimal" value="5"><span>%</span></span></label>
+      <label>Smallest capacitor
+        <span class="field"><input id="n-cap" inputmode="decimal" value="1"><span>pF</span></span></label>
+      <label>Load capacitor
+        <span class="field"><input id="n-load" inputmode="decimal" value="1"><span>pF</span></span></label>
+      <div class="try">
+        <h2>Try these</h2>
+        <button type="button" data-set="0,0,4,0.1,1,5,1,1">Two stages</button>
+        <button type="button" data-set="0,1,4,0.1,1,5,1,1">Cleanest step</button>
+        <button type="button" data-set="0,2,4,0.1,1,5,1,1">Sharpest corner</button>
+        <button type="button" data-set="1,0,4,0.1,1,5,1,1">Keep fast signals</button>
+        <button type="button" data-set="2,0,2,0.1,1,5,1,1">Keep a band</button>
+      </div>
+    </form>
+    <div class="schematic live"><svg id="n-drawing" role="img"></svg></div>
+    <section class="results live">
+      <h2>How close is it to a perfect filter?</h2>
+      <table>
+        <thead><tr><th scope="col">Result</th><th scope="col"><i class="key hand"></i>Perfect</th>
+          <th scope="col"><i class="key sim"></i>Simulated</th></tr></thead>
+        <tbody id="n-rows"></tbody>
+      </table>
+      <p class="verdict" id="n-verdict" aria-live="polite"></p>
+    </section>
+  </div>
+  <div class="plots live">
+    <section class="plot"><h2>What gets through at each frequency</h2>
+      <p class="legend"><span><i class="key hand"></i>Perfect filter</span><span><i class="key sim"></i>Simulated</span></p>
+      <div id="n-gain-plot"></div><p class="readout" id="n-gain-read"></p></section>
+    <section class="plot"><h2>Response to a 0.1 V step</h2>
+      <p class="legend"><span><i class="key" style="background:#18241d"></i>Input</span><span><i class="key sim"></i>Output</span></p>
+      <div id="n-step-plot"></div><p class="readout" id="n-step-read"></p></section>
+    <section class="full"><h2>The parts of each stage</h2>
+      <div style="overflow-x:auto"><table id="n-parts"><thead><tr><th scope="col">Stage</th><th scope="col">Frequency</th><th scope="col">Q</th><th scope="col">R<sub>A</sub></th><th scope="col">R<sub>B</sub></th><th scope="col">C<sub>A</sub></th><th scope="col">C<sub>B</sub></th><th scope="col">Op-amp speed</th><th scope="col">Op-amp current</th><th scope="col"></th></tr></thead><tbody></tbody></table></div></section>
+  </div>
+  <section class="working live">
+    <h2>How the parts were found</h2>
+    <p>One stage can only fall 100 times for every 10 times in frequency. Putting stages in a row multiplies what they do,
+      so two fall 10,000 times. Identical stages would make a soft corner, because each has already dropped at the cutoff.
+      Here a sharp stage makes up for what a soft one loses.</p>
+    <ol id="n-steps"></ol>
+  </section>
+  </div>
+
   <div id="view-charts" role="tabpanel" aria-labelledby="tab-charts" hidden>
   <div class="problem" role="alert" hidden></div>
   <div class="charts">
@@ -902,10 +964,11 @@ function showNoise(box, d, tool, load, more) {
     : most === "Resistors" ? "Most of it is thermal noise from the filter’s resistors. A larger capacitor allows smaller resistors, which make less noise."
     : `${Math.round((1 - slow) * 100)}% of the total is thermal noise. A higher g<sub>m</sub>, which takes more current, makes it weaker.`;
   const at = t => Math.sqrt(t.thermal + t.flicker / 1e3 ** t.slope);
-  const terms = tool === "size" ? [`${root(at(h.transistor))} from the transistor`, `${root(Math.sqrt(h.resistor))} from the resistor`]
+  const terms = tool === "chain" ? [] : tool === "size" ? [`${root(at(h.transistor))} from the transistor`, `${root(Math.sqrt(h.resistor))} from the resistor`]
     : [`√2 × ${root(at(h.pair))} from the pair`, `√2 × ${digits(h.ratio)} × ${root(at(h.mirror))} from the mirror`,
       ...(h.resistors ? [`${root(Math.sqrt(h.resistors))} from the resistors`] : [])];
-  box.querySelector(".said").innerHTML = `${what} By hand at 1 kHz: ${terms.join(terms.length > 2 ? ", " : " and ").replace(/, ([^,]*)$/, " and $1")}. They add up as squares.`;
+  box.querySelector(".said").innerHTML = tool === "chain" ? `${what} The noise of each stage also goes through all the stages after it.`
+    : `${what} By hand at 1 kHz: ${terms.join(terms.length > 2 ? ", " : " and ").replace(/, ([^,]*)$/, " and $1")}. They add up as squares.`;
 }
 
 /* ---------- the differential pair ---------- */
@@ -1164,6 +1227,93 @@ function filterPlots(d) {
     i => `${unit(w[i][0], "s")}: input ${w[i][1].toFixed(3)} V, output ${w[i][2].toFixed(3)} V`, rest);
 }
 
+/* ---------- filters with several stages ---------- */
+let chained;
+const LOOK = ["Butterworth", "Bessel", "Chebyshev"], TIMES = { 2: "100", 4: "10,000", 6: "a million" };
+const small = x => x >= 0.0005 ? percent(x) : x > 0 ? `1 / ${Math.round(+(1 / x).toPrecision(2)).toLocaleString("en-US")}` : "None";
+function chainFields() {
+  const band = $("n-kind").value === "2";
+  $("n-second").hidden = !band; $("n-edge").textContent = band ? "Lower edge" : "Cutoff frequency";
+}
+function showChain(d, asked) {
+  chainFields();
+  const c = chained = d.chosen;
+  if (!c) return "One of the stages needs a faster op-amp than this tool can make. Lower the frequency or the order, allow more error, or choose a Bessel shape.";
+  const s = d.sim, p = d.perfect, ok = s.error <= d.within * 1.01;
+  const line = (name, a, b, kind = "") => `<tr><td>${name}</td><td>${a}</td><td class="${kind}">${b}</td></tr>`;
+  const edge = (key, name) => key in p ? line(name, unit(p[key], "Hz"), s[key] == null ? "None found" : unit(s[key], "Hz")) : "";
+  $("n-rows").innerHTML = edge("low_edge", c.kind === "band" ? "Lower edge, where the gain is 71%" : "Gain is 71% at") +
+    edge("high_edge", c.kind === "band" ? "Upper edge, where the gain is 71%" : "Gain falls to 71% at") +
+    line(`Largest gain error ${c.kind === "band" ? "between them" : c.kind === "low" ? "below that" : "above that, up to 10 ×"}, ${asked.within}% allowed`, "None", percent(s.error), ok ? "met" : "far") +
+    ("below" in p ? line(`Gain at ${unit(c.cutoff / 10, "Hz")}`, small(p.below), small(s.below)) : "") +
+    ("above" in p ? line(`Gain at ${unit(p.high_edge * 10, "Hz")}`, small(p.above), small(s.above)) : "") +
+    ("overshoot" in s ? line("Overshoot after a step", "", s.overshoot < 0.0005 ? "None" : percent(s.overshoot)) : "") +
+    line("Power, with references", "", unit((s.supply_current + c.stages.reduce((sum, q) => sum + q.opamp.tail_current, 0)) * 1.8, "W"));
+  $("n-verdict").textContent = chainVerdict(d, ok);
+  $("n-parts").tBodies[0].innerHTML = c.stages.map((q, i) => `<tr><td>${i + 1}, ${q.way}-pass</td><td>${unit(q.f0, "Hz")}</td><td>${digits(q.q)}</td>
+    <td>${unit(q.r1, "Ω")}</td><td>${unit(q.r2, "Ω")}</td><td>${unit(q.c1, "F")}</td><td>${unit(q.c2 - q.input_c, "F")}</td><td>${unit(q.opamp_speed, "Hz")}</td><td>${unit(q.opamp.supply_current, "A")}</td>
+    <td><button type="button" class="plain" data-stage="${i}" aria-label="Open the op-amp of stage ${i + 1}">Open</button></td></tr>`).join("");
+  chainDrawing(c, asked); chainSteps(d, asked); chainPlots(d);
+}
+function chainVerdict(d, ok) {
+  const c = d.chosen, s = d.sim, p = d.perfect, leak = Math.max((s.above || 0) / (p.above || 1), (s.below || 0) / (p.below || 1));
+  if (!ok) return "This is as close as the app could get. Allow more error, use a larger capacitor, or lower the frequency or the order.";
+  if (c.stages.some(q => Math.max(q.r1, q.r2) > 2e7)) return "Some of the resistors are over 20 MΩ, which would be enormous on a chip. A larger capacitor would bring them down.";
+  if (leak > 3) return `Between the edges this is as accurate as you asked. Far beyond them it lets through ${digits(leak, 2)} times more than a perfect filter, because the op-amps are too slow there to hold their outputs still.`;
+  if (c.shape === "chebyshev") return "The corner is the sharpest of the three shapes. In return, the gain ripples by 6% before it, and the output rings after a step.";
+  if (c.shape === "bessel") return "The output follows a step almost without overshoot. In return, the gain starts to fall well before the cutoff.";
+  return "The gain stays flat for as long as it can, and then falls steeply.";
+}
+function chainDrawing(c, asked) {
+  const n = c.stages.length, rows = Math.ceil(n / 2), high = 40 + rows * 118, out = [], at = i => [i % 2 ? 330 : 90, 34 + Math.floor(i / 2) * 118];
+  c.stages.forEach((q, i) => {
+    const [x, y] = at(i), curve = q.way === "low" ? "M0 6H22C32 6 34 10 44 26" : "M0 26C10 10 12 6 22 6H44";
+    out.push(`<rect x="${x}" y="${y}" width="180" height="78" rx="4" fill="#e9f1e4" stroke="#18241d" stroke-width="2.2"/>
+      <text x="${x + 12}" y="${y + 24}">Stage ${i + 1}, ${q.way}-pass</text><text x="${x + 12}" y="${y + 48}" class="value">${unit(q.f0, "Hz")}</text><text x="${x + 12}" y="${y + 68}">Q ${digits(q.q)}</text>
+      <path transform="translate(${x + 122} ${y + 36})" d="${curve}" fill="none" stroke="#257de0" stroke-width="2.4"/>`);
+    if (i % 2) out.push(`<path class="w" d="M270 ${y + 39}H330"/>`);
+    else if (i) out.push(`<path class="w" d="M510 ${y - 79}H540V${y - 20}H60V${y + 39}H${x}"/>`);
+  });
+  const [x, y] = at(n - 1);
+  $("n-drawing").setAttribute("viewBox", `0 0 600 ${high}`);
+  $("n-drawing").setAttribute("aria-label", `${n} filter stage${n > 1 ? "s in a row" : ""}`);
+  $("n-drawing").innerHTML = `<g>${out.join("").replaceAll('class="w"', 'fill="none" stroke="#18241d" stroke-width="2.2"')}</g>
+    <path d="M45 73H90M${x + 180} ${y + 39}H${x + 205}" fill="none" stroke="#18241d" stroke-width="2.2"/>
+    <circle cx="40" cy="73" r="5" fill="#e9f1e4" stroke="#18241d" stroke-width="2.2"/><circle cx="${x + 210}" cy="${y + 39}" r="5" fill="#e9f1e4" stroke="#18241d" stroke-width="2.2"/>
+    <text x="40" y="56" text-anchor="middle">Input</text><text x="${x + 210}" y="${y + 22}" text-anchor="middle">Output</text>`;
+}
+function chainSteps(d, asked) {
+  const c = d.chosen, F = x => unit(x, "F"), sharp = c.stages.reduce((a, b) => b.q > a.q ? b : a), i = c.stages.indexOf(sharp) + 1, fast = c.stages.reduce((a, b) => b.opamp_speed > a.opamp_speed ? b : a);
+  const order = { butterworth: "All stages of a Butterworth filter have the same frequency, and only Q differs.", bessel: "In a Bessel filter every stage has a different frequency, above the cutoff, and all of them have a low Q.", chebyshev: "In a Chebyshev filter the stages have different frequencies, and the last one is very sharp." }[c.shape];
+  $("n-steps").innerHTML = [
+    ["Order decides the number of stages", `Each stage has two capacitors and adds 2 to the order. ${c.kind === "band" ? "A band-pass needs a full set for each edge: the high-pass stages come first." : ""}`,
+      `Beyond the edge the gain falls <b>${TIMES[c.order]}</b> times for every 10 times in frequency`],
+    ["Shape decides each stage’s frequency and Q", `${order} These come from tables that every filter book has.`,
+      c.stages.map((q, k) => `Stage ${k + 1}: ${unit(q.f0, "Hz")}, Q = <b>${digits(q.q)}</b>`).join("<br>")],
+    [`Find the parts of stage ${i}, the sharpest`, sharp.way === "low" ? "A low-pass stage has equal resistors, and Q decides the ratio of the capacitors." : "A high-pass stage is the same circuit with the resistors and capacitors swapped. It has equal capacitors, and Q decides the ratio of the resistors.",
+      sharp.way === "low" ? `C<sub>A</sub> = 4 Q² × C<sub>B</sub> = 4 × ${digits(sharp.q)}² × ${F(sharp.c2)} = <b>${F(sharp.c1)}</b><br>R = 1 / (2π × ${unit(sharp.f0, "Hz")} × √(C<sub>A</sub> C<sub>B</sub>)) = <b>${unit(sharp.r1, "Ω")}</b>`
+        : `R<sub>B</sub> / R<sub>A</sub> = 4 Q² = 4 × ${digits(sharp.q)}² = <b>${digits(sharp.r2 / sharp.r1)}</b><br>√(R<sub>A</sub> R<sub>B</sub>) = 1 / (2π × ${unit(sharp.f0, "Hz")} × ${F(sharp.c1)}) = <b>${unit(Math.sqrt(sharp.r1 * sharp.r2), "Ω")}</b>`],
+    ["Share the error between the stages", "Every op-amp is a little late and bends the curve. Sharp stages are the hardest to keep accurate, so each stage gets a share in proportion to its Q." + (d.tries > 1 ? ` The simulation didn’t fit the first time. This is try ${d.tries}.` : ""),
+      c.stages.map((q, k) => `Stage ${k + 1}: ${percent(q.share)}`).join("<br>")],
+    ["Size the op-amps", "Each gets the slowest op-amp that stays within its share, with a phase margin of 60°. It has to drive the next stage as well as its own parts.",
+      `Fastest: stage ${c.stages.indexOf(fast) + 1}, <b>${unit(fast.opamp_speed, "Hz")}</b><br>Current for all = <b>${unit(d.sim.supply_current, "A")}</b>`]
+  ].map(([t, why, sum]) => `<li><div><strong>${t}</strong><br>${why}</div><div class="sum">${sum}</div></li>`).join("");
+}
+function chainPlots(d) {
+  const g = d.gain, lo = Math.log10(g[0][0]), hi = Math.log10(g.at(-1)[0]), rest = "Point at the plot to read values.", every = hi - lo > 7 ? 2 : 1;
+  const x = v => X((Math.log10(v) - lo) / (hi - lo)), y = v => Y((Math.log10(v) + 7) / 8), xt = [];
+  for (let n = Math.ceil(lo - 1e-6); n <= hi + 1e-6; n += every) xt.push([(n - lo) / (hi - lo), unit(10 ** n, "Hz").replace(/\.0+ /, " ")]);
+  $("n-gain-plot").innerHTML = frame(xt, [-7, -5, -3, -1, 0, 1].map(n => [(n + 7) / 8, n < -3 ? "10" + { 7: "⁻⁷", 5: "⁻⁵" }[-n] : String(10 ** n), n === 0]),
+    "Frequency", "Gain", path(g.map(p => [x(p[0]), y(p[1])]), SIM) + path(g.map((p, i) => [x(p[0]), y(d.ideal[i])]), HAND, "7 5"));
+  hover($("n-gain-plot"), $("n-gain-read"), g.length, i => x(g[i][0]),
+    i => `${unit(g[i][0], "Hz")}: ${small(d.ideal[i])} perfect, ${small(g[i][1])} simulated`, rest);
+  const w = d.step, [tt, name] = timeTicks(w.at(-1)[0]), tx = t => X(t / w.at(-1)[0]), vy = v => Y((v - 0.99) / 0.24);
+  $("n-step-plot").innerHTML = frame(tt, [1, 1.05, 1.1, 1.15, 1.2].map(v => [(v - 0.99) / 0.24, v.toFixed(2)]),
+    `Time, ${name}`, "Voltage, V", path(w.map(p => [tx(p[0]), vy(p[1])]), INK) + path(w.map(p => [tx(p[0]), vy(p[2])]), SIM));
+  hover($("n-step-plot"), $("n-step-read"), w.length, i => tx(w[i][0]),
+    i => `${unit(w[i][0], "s")}: input ${w[i][1].toFixed(3)} V, output ${w[i][2].toFixed(3)} V`, rest);
+}
+
 /* ---------- heat, cold, fast and slow ---------- */
 const KINDS = { tt: "Typical", ff: "Fast", ss: "Slow", fs: "Slow NMOS, fast PMOS", sf: "Fast NMOS, slow PMOS" };
 const times = x => digits(x) + "×", hertz = x => unit(x, "Hz");
@@ -1173,12 +1323,15 @@ const CHECKS = {
   pair: a => [["gain", "gain", a.gain, times], ["speed", "speed", a.speed * 1e6, hertz]],
   opamp: a => [["gain", "gain", a.gain, times], ["speed", "speed", a.speed * 1e6, hertz],
     ["phase margin", "phase_margin", a.margin, x => digits(x, 2) + "°"]],
-  filter: a => [["gain error", "error", a.within / 100, percent, true], ["cutoff", "half_power", null, hertz]] };
+  filter: a => [["gain error", "error", a.within / 100, percent, true], ["cutoff", "half_power", null, hertz]],
+  chain: a => [["gain error", "error", a.within / 100, percent, true], ...(a.kind ? [[a.kind > 1 ? "lower edge" : "cutoff", "low_edge", null, hertz]] : []),
+    ...(a.kind !== 1 ? [[a.kind ? "upper edge" : "cutoff", "high_edge", null, hertz]] : [])] };
 const NOTE = {
   size: "This assumes that a matching transistor sets the gate voltage, so the current stays as designed. The next check varies the current, the supply and the resistor.",
   pair: "The reference current and supply stay as designed here. The next check varies them.",
   opamp: "The reference current, supply, resistor and capacitor stay as designed here. The next check varies them.",
   filter: "The resistors, capacitors, supply and reference current stay as designed here. The next check varies them." };
+NOTE.chain = NOTE.filter;
 const WHERE = "In heat and cold, with fast and slow transistors";
 const capital = text => text[0].toUpperCase() + text.slice(1);
 
@@ -1222,6 +1375,7 @@ function showEverywhere(box, tool, d, wanted) {
 /* ---------- supply, resistors and capacitors that are off ---------- */
 const OFF = { supply: ["Supply", "10%", "the supply"], reference: ["Reference current", "15%", "the reference current"],
   resistor: ["Resistors", "15%", "the resistors"], capacitor: ["Capacitors", "10%", "the capacitors"] };
+const sieve = tool => tool === "filter" || tool === "chain";
 function showApart(box, tool, d, wanted, more) {
   const checks = CHECKS[tool](wanted), value = (q, c) => q[c[1]] ?? null;
   const misses = (v, [, , want, , low]) => want !== null && (v === null || (low ? v > want * 1.01 : v < want * 0.99));
@@ -1245,16 +1399,17 @@ function showApart(box, tool, d, wanted, more) {
   box.querySelector(".said").textContent = !bad.length ? "The design still reaches its targets with every part at its limit."
     : `With everything off at once, the design can miss its target for ${names(bad.map(c => c[0]))}. ` +
       leads.map(p => `${capital(OFF[p][2])} matter${/s$/.test(OFF[p][2]) ? "" : "s"} most for the ${names(bad.filter(c => lead(c) === p).map(c => c[0]))}.`).join(" ") +
-      (tool === "filter" ? " That moves the whole curve. A chip that needs an exact cutoff has to adjust its resistors or capacitors after it is made."
+      (sieve(tool) ? " That moves the whole curve. A chip that needs an exact cutoff has to adjust its resistors or capacitors after it is made."
         : $("view-" + tool).querySelector(".check input").checked ? " Aim a little higher if you need to cover this."
         : " Ticking “Reach the targets everywhere” usually leaves enough room for this too, but not for the worst of both at once.");
-  if (tool === "filter") bandPlot(box, d, more.band);
+  if (sieve(tool)) bandPlot(box, d, more.band);
 }
 function bandPlot(box, d, band) {
-  const f0 = d.chosen.cutoff, near = band.filter(p => p[0] >= f0 / 10.01 && p[0] <= f0 * 10.01), mine = d.gain.filter(p => p[0] >= f0 / 10.01 && p[0] <= f0 * 10.01);
-  const x = v => X((Math.log10(v / f0) + 1) / 2), y = v => Y((Math.log10(v) + 2.5) / 3), at = (p, n) => `${x(p[0]).toFixed(1)} ${y(p[n]).toFixed(1)}`;
+  const f0 = d.chosen.cutoff, wide = d.chosen.kind === "band" ? d.chosen.upper / f0 : 1, inside = p => p[0] >= f0 / 10.01 && p[0] <= f0 * wide * 10.01;
+  const near = band.filter(inside), mine = d.gain.filter(inside), decades = 2 + Math.log10(wide), marks = wide > 1 ? [.1, 1, 10, 100, 1e3, 1e4].filter(n => n <= wide * 10.01) : [.1, .2, .5, 1, 2, 5, 10];
+  const x = v => X((Math.log10(v / f0) + 1) / decades), y = v => Y((Math.log10(v) + 2.5) / 3), at = (p, n) => `${x(p[0]).toFixed(1)} ${y(p[n]).toFixed(1)}`;
   const area = `<path style="fill:#b9d4f5;stroke:none" d="M${near.map(p => at(p, 2)).join("L")}L${[...near].reverse().map(p => at(p, 1)).join("L")}Z"/>`;
-  box.querySelector(".band").innerHTML = frame([.1, .2, .5, 1, 2, 5, 10].map(n => [(Math.log10(n) + 1) / 2, unit(n * f0, "Hz").replace(/\.0+ /, " ")]),
+  box.querySelector(".band").innerHTML = frame(marks.map(n => [(Math.log10(n) + 1) / decades, unit(n * f0, "Hz").replace(/\.0+ /, " ")]),
     [.01, .03, .1, .3, 1, 3].map(n => [(Math.log10(n) + 2.5) / 3, String(n), n === 1]), "Frequency", "Gain", area + path(mine.map(p => [x(p[0]), y(p[1])]), SIM));
   hover(box.querySelector(".band"), box.querySelector(".readout"), near.length, i => x(near[i][0]),
     i => `${unit(near[i][0], "Hz")}: ${digits(near[i][1])}× to ${digits(near[i][2])}×`, "Point at the plot to read values.");
@@ -1275,13 +1430,13 @@ function page(id, address, fields, draw) {
       <section class="everywhere apart stale"><h2>What if the other parts are off?</h2>
       <p>The supply and the other parts vary too. Here one at a time is at its limit, and then all of them at once.</p>
       <div><table><thead></thead><tbody></tbody></table></div><p class="said" aria-live="polite"></p>
-      ${address === "filter" ? `<div class="plots"><section class="plot"><h2>Where the curve can end up</h2>
+      ${sieve(address) ? `<div class="plots"><section class="plot"><h2>Where the curve can end up</h2>
         <p class="legend"><span><i class="key" style="background:#b9d4f5"></i>All the mixes</span><span><i class="key sim"></i>This design</span></p><div class="band"></div><p class="readout"></p></section></div>` : ""}
       <p class="note">Limits: 10% for the supply and capacitors, and 15% for resistors. The reference current also gets 15%, because it is usually made with a resistor. The transistors are typical and at 27 °C here.</p></section>`);
     again = view.querySelector(".everywhere"); apart = view.querySelector(".apart");
     again.insertAdjacentHTML("beforebegin", `<div class="plots hiss stale">
       <section class="plot"><h2>How much noise does it add?</h2>
-        <p class="legend"><span><i class="key hand"></i>By hand</span><span><i class="key sim"></i>Simulated</span><span>${address === "filter" ? "Measured at the output" : "Stated as a voltage at the input"}</span></p>
+        <p class="legend"><span><i class="key hand"></i>By hand</span><span><i class="key sim"></i>Simulated</span><span>${sieve(address) ? "Measured at the output" : "Stated as a voltage at the input"}</span></p>
         <div></div><p class="readout"></p></section>
       <section><h2>Where does the noise come from?</h2>
         <table><thead><tr><th scope="col">Noise</th><th scope="col">By hand</th><th scope="col">Simulated</th></tr></thead><tbody></tbody></table>
@@ -1328,7 +1483,7 @@ function page(id, address, fields, draw) {
       asked.offset = Number(small);
       if (!isFinite(asked.offset)) return problem("Every value must be a number greater than zero.");
     }
-    if (again) view.querySelector(".check small").textContent = everywhere() ? "Trying designs. This can take a few seconds." : WHERE;
+    if (again) view.querySelector(".check small").textContent = everywhere() ? address === "chain" ? "Trying designs. This can take a minute or two." : "Trying designs. This can take a few seconds." : WHERE;
     let d;
     try {
       d = await (await fetch(address, { method: "POST", body: JSON.stringify({ ...asked, ...extra, everywhere: everywhere() }) })).json();
@@ -1399,6 +1554,12 @@ const byHand = page("view-hand", "design", { current: "current", width: "width",
 const pairs = page("view-pair", "pair", { gain: "p-gain", speed: "p-speed", load: "p-load", gmid: "p-gmid" }, showPair);
 const opamps = page("view-opamp", "opamp", { gain: "o-gain", speed: "o-speed", load: "o-load", margin: "o-margin", gmid: "o-gmid" }, showOpamp);
 const filters = page("view-filter", "filter", { cutoff: "f-cutoff", q: "f-q", within: "f-within", cap: "f-cap", load: "f-load" }, showFilter);
+const chains = page("view-chain", "chain", { kind: "n-kind", shape: "n-shape", order: "n-order", cutoff: "n-cutoff", upper: "n-upper", within: "n-within", cap: "n-cap", load: "n-load" }, showChain);
+$("n-kind").addEventListener("change", chainFields);
+$("n-parts").addEventListener("click", e => {
+  const q = e.target.dataset.stage && chained.stages[e.target.dataset.stage];
+  if (q) openOpamp(q);
+});
 
 for (const [table, tool] of [["z-lengths", sizing], ["p-lengths", pairs], ["o-lengths", opamps]]) {
   $(table).addEventListener("change", e => tool.also({ length: Number(e.target.value) }));
@@ -1499,6 +1660,7 @@ const TABS = { size: [sizing, ...AMPLIFIER], hand: [byHand, ...AMPLIFIER],
   pair: [pairs, "Differential pair", "Amplifies the difference between two inputs. 1.8 V supply."],
   opamp: [opamps, "Two-stage op-amp", "A differential pair followed by a second amplifier. 1.8 V supply."],
   filter: [filters, "Low-pass filter", "Keeps slow signals and removes fast ones. 1.8 V supply."],
+  chain: [chains, "Filters with several stages", "Low-pass, high-pass and band-pass filters with a known shape. 1.8 V supply."],
   charts: [chartsPage, "Transistor charts", "What one transistor offers, before you build a circuit with it."] };
 let now = "size", replacing = "";
 const names = Object.keys(TABS), seen = new Set(["size"]);
@@ -1527,10 +1689,11 @@ $("to-hand").addEventListener("click", () => {
   seen.add("hand"); open("hand"); scrollTo(0, 0);
   byHand.set([+(sized.current * 1e6).toPrecision(4), +sized.width.toFixed(2), sized.length, $("t-load").value]);
 });
-$("to-opamp").addEventListener("click", () => {
+function openOpamp(q) {
   seen.add("opamp"); open("opamp"); scrollTo(0, 0);
-  opamps.set([filtered.opamp_gain, +(filtered.opamp_speed / 1e6).toPrecision(4), +(filtered.opamp_load * 1e12).toPrecision(4), 60, 15]);
-});
+  opamps.set([q.opamp_gain, +(q.opamp_speed / 1e6).toPrecision(4), +(q.opamp_load * 1e12).toPrecision(4), 60, 15]);
+}
+$("to-opamp").addEventListener("click", () => openOpamp(filtered));
 /* ---------- change a size ---------- */
 const PARTS = { pair_width: ["Pair, width", "µm"], pair_length: ["Pair, length", "µm"], mirror_width: ["Mirror, width", "µm"], mirror_length: ["Mirror, length", "µm"],
   tail_width: ["Tail and reference, width", "µm"], reference: ["Reference current", "µA"], driver_width: ["Driver, width", "µm"], driver_length: ["Driver, length", "µm"],
@@ -1607,7 +1770,8 @@ for (const [name, tool, where] of [["pair", pairs, "view-pair"], ["opamp", opamp
 function suggest() {
   const v = TABS[now][0].values(), title = TABS[now][1];
   $("keep-name").placeholder = title + { size: ` ${v.gain}x ${v.bandwidth} MHz`, hand: ` ${v.current} uA ${v.width} by ${v.length} um`,
-    pair: ` ${v.gain}x ${v.speed} MHz`, opamp: ` ${v.gain}x ${v.speed} MHz`, filter: ` ${v.cutoff} MHz Q ${v.q}` }[now] || "";
+    pair: ` ${v.gain}x ${v.speed} MHz`, opamp: ` ${v.gain}x ${v.speed} MHz`, filter: ` ${v.cutoff} MHz Q ${v.q}`,
+    chain: ` ${LOOK[v.shape]} ${["low-pass", "high-pass", "band-pass"][v.kind]} ${v.cutoff} MHz` }[now] || "";
 }
 function keepSay(text) { $("keep-said").textContent = text; replacing = ""; }
 async function send(path, body) {
