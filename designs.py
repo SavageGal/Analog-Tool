@@ -19,12 +19,14 @@ import zipfile
 from io import BytesIO
 from pathlib import Path
 
+import folded
 import mirror
 import noise
 from amplifier import HERE, MODEL, NFET, PFET, VDD
 
 TITLES = {"design": "One-transistor amplifier, sized by hand", "size": "One-transistor amplifier",
-          "pair": "Differential pair", "opamp": "Two-stage op-amp", "filter": "Low-pass filter",
+          "pair": "Differential pair", "opamp": "Two-stage op-amp",
+          "folded": "Folded-cascode op-amp", "filter": "Low-pass filter",
           "chain": "Filter with several stages", "mirror": "Current mirror"}
 # What each page asks for: its name in the file, its label and its unit
 TARGETS = {
@@ -47,6 +49,7 @@ TARGETS = {
     "mirror": [("input", "Reference current", "uA"), ("output", "Output current", "uA"),
                ("low", "Lowest output voltage", "V"), ("within", "Largest steady error", "%"),
                ("random", "Largest random error", "%"), ("cascode", "Circuit", "")]}
+TARGETS["folded"] = TARGETS["opamp"]
 # Choices that the page sends as numbers
 CHOICES = {"kind": ("Low-pass", "High-pass", "Band-pass"),
            "shape": ("Butterworth", "Bessel", "Chebyshev, 0.5 dB"),
@@ -201,7 +204,7 @@ let phase_margin = 180 + phase
 print phase_margin""")
     note = ("* Lback and Cback hold the output at the right voltage without passing signals "
             "back.\n* They let you see the gain with no feedback, and aren't part of the design.\n"
-            if kind == "opamp" else "")
+            if kind in ("opamp", "folded") else "")
     return f"""* {title}: {TITLES[tool]}
 * Made by the Analog Design Tool, https://github.com/SavageGal/Analog-Tool
 * Sizes are in micrometres. The transistors are typical, at 27 degrees.
@@ -285,6 +288,9 @@ def results(tool, sim):
     rows = [gain, ("Speed, where the gain is 1", unit(sim["speed"], "Hz")),
             ("Phase margin", f"{sim['phase_margin']:.0f} degrees"
              if math.isfinite(sim["phase_margin"]) else "none found")]
+    if "lowest" in sim:
+        rows.append(("Output range where the stacks work",
+                     f"{sim['lowest']:.2f} to {sim['highest']:.2f} V"))
     if "swing" in sim:
         rows.append(("Output range with at least half the gain",
                      f"{sim['swing'][0]:.2f} to {sim['swing'][1]:.2f} V" if sim["swing"] else "None"))
@@ -332,6 +338,23 @@ def parts(tool, d):
                       ("Ibias", "Current for M5", unit(t["current"], "A"))] if t
                      else [("Vbias", "The cascodes' gate voltage", unit(d["bias"], "V"))])
         return rows + [("Iref", "Reference current", unit(d["current"], "A"))]
+    if tool == "folded":
+        def one(names, what, key):
+            return names, what, size(d[key], d[key]["length"])
+
+        return [one("M1, M2", "Pair, NMOS", "pair"),
+                one("M3, M4, M13", "Current sources and their reference, low-threshold PMOS",
+                    "source"),
+                ("M5, M12", "Tail and its reference, NMOS", size(d["tail"], folded.TAIL_LENGTH)),
+                one("M6, M7", "Cascodes, low-threshold PMOS", "top_p"),
+                one("M8, M9", "Cascodes, NMOS", "top_n"),
+                one("M10, M11", "Mirror, NMOS", "mirror"),
+                one("M14", "Makes the gate voltage of M6 and M7, PMOS", "helper_p"),
+                one("M15", "Makes the gate voltage of M8 and M9, NMOS", "helper_n"),
+                ("Iref", "Reference current for the tail", unit(d["tail_reference"], "A")),
+                ("Irefp", "Reference current for M3 and M4", unit(d["source_reference"], "A")),
+                ("Igatep", "Current for M14", unit(d["helper_p"]["current"], "A")),
+                ("Igaten", "Current for M15", unit(d["helper_n"]["current"], "A"))]
     rows = [("M1, M2", "Pair, NMOS", size(d["pair"], d["length"])),
             ("M3, M4", "Mirror, low-threshold PMOS", size(d["mirror"], d["mirror"]["length"]))]
     tail = size(d["tail"], noise.TAIL_LENGTH)

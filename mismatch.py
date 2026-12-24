@@ -27,9 +27,10 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 
 import diffpair
+import folded
 import mirror
 import opamp
-from amplifier import HERE, MODEL, NFET, PFET, conditions, run_spice
+from amplifier import HERE, MODEL, NFET, PFET, PMODEL, conditions, run_spice
 from make_table import VCM
 
 COPIES = 200                    # how many random circuits to simulate
@@ -169,6 +170,26 @@ def opamp_copy(d, n, z, rest):
         f"Eoffset{n} offset{n} 0 out{n} common 1"
 
 
+def folded_copy(d, n, z, rest):
+    """The folded-cascode op-amp, connected like the two-stage one."""
+    def fet(name, nodes, device, t):
+        return f"{name}_{n}", nodes, device, t, t["length"], z[name]
+
+    tail = {**d["tail"], "length": diffpair.TAIL_LENGTH}
+    return [fet("m1", f"foldl{n} common tail{n} 0", NFET, d["pair"]),
+            fet("m2", f"foldr{n} out{n} tail{n} 0", NFET, d["pair"]),
+            fet("m3", f"foldl{n} refp vdd vdd", PFET, d["source"]),
+            fet("m4", f"foldr{n} refp vdd vdd", PFET, d["source"]),
+            fet("m5", f"tail{n} ref 0 0", NFET, tail),
+            fet("m6", f"left{n} gatep foldl{n} vdd", PFET, d["top_p"]),
+            fet("m7", f"out{n} gatep foldr{n} vdd", PFET, d["top_p"]),
+            fet("m8", f"left{n} gaten lowl{n} 0", NFET, d["top_n"]),
+            fet("m9", f"out{n} gaten lowr{n} 0", NFET, d["top_n"]),
+            fet("m10", f"lowl{n} left{n} 0 0", NFET, d["mirror"]),
+            fet("m11", f"lowr{n} left{n} 0 0", NFET, d["mirror"])], \
+        f"Eoffset{n} offset{n} 0 out{n} common 1"
+
+
 def mirror_copy(d, n, z, rest):
     """The current mirror. Its "offset" is how far the current is off, as a fraction."""
     unit, long, top = d["unit"], d["length"], d["cascode"]
@@ -189,6 +210,7 @@ Hoffset{n} offset{n} one Vout{n} {1 / d["wanted"]:.6g}"""
 CIRCUITS = {"pair": (pair_copy, {"m1": NFET, "m2": NFET, "m3": PFET, "m4": PFET, "m5": NFET}),
             "opamp": (opamp_copy, {"m1": NFET, "m2": NFET, "m3": PFET, "m4": PFET,
                                    "m5": NFET, "m6": PFET, "m7": NFET}),
+            "folded": (folded_copy, dict(folded.INSIDE)),
             "mirror": (mirror_copy, {"m1": NFET, "m2": NFET, "m3": NFET, "m4": NFET})}
 
 
@@ -209,6 +231,12 @@ def offsets(tool, d, draws, rest):
 Vcommon common 0 {VCM}
 Vrest rest 0 {rest:.6g}
 Iref vdd ref {d["tail_current"]:.6g}"""
+        if tool == "folded":                # its references don't vary either
+            reference, bias = [], f"""Vdd vdd 0 {diffpair.VDD}
+Vcommon common 0 {VCM}
+{MODEL}
+{PMODEL}
+{folded.bias(d)}"""
         text = netlist("* Random copies", [(reference, bias)] + [
             copy(d, n, {t: z.get(t, {}) for t in kinds}, rest) for n, z in enumerate(batch)],
             f""".control

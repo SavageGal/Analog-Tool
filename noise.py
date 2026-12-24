@@ -22,10 +22,11 @@ import math
 import cascade
 import diffpair
 import filter as lowpass
+import folded
 import opamp
 from amplifier import MODEL, NFET, PFET, PMODEL, VDD, run_spice
 from diffpair import TAIL_LENGTH
-from make_table import VCM
+from make_table import ROOM, VCM
 
 KT4 = 4 * 1.380649e-23 * 300.15             # 4kT at 27 degrees, in joules
 LOWEST = 10                                 # Hz; where adding up the noise starts
@@ -37,6 +38,9 @@ GROUPS = {
     "pair": ("Vd", {"Pair": ["m1", "m2"], "Mirror": ["m3", "m4"], "Tail": ["m5", "m6"]}),
     "opamp": ("Vin", {"Pair": ["m1", "m2"], "Mirror": ["m3", "m4"], "Tail": ["m5", "m8"],
                       "Second stage": ["m6", "m7", "rz"]}),
+    "folded": ("Vin", {"Pair": ["m1", "m2"], "PMOS sources": ["m3", "m4", "m13"],
+                       "NMOS mirror": ["m10", "m11"],
+                       "Cascodes": ["m6", "m7", "m8", "m9", "m14", "m15"], "Tail": ["m5", "m12"]}),
     "filter": ("Vin", {"Resistors": ["r1", "r2"], "Op-amp’s pair": ["m1", "m2"],
                        "Op-amp’s mirror": ["m3", "m4"],
                        "Rest of the op-amp": ["m5", "m6", "m7", "m8", "rz"]})}
@@ -64,6 +68,8 @@ Xopen in back out vdd ref opamp
 CL out 0 {load_c:.6g}
 Lback out back 1e12
 Cback back 0 1""", "xopen."
+    if tool == "folded":
+        return folded.open_loop(d, load_c), "xopen."
     maker = lowpass if tool == "filter" else cascade
     return f"{maker.circuit(d, load_c)}\nVin in 0 dc {VCM} ac 1", "xamp."
 
@@ -80,6 +86,10 @@ def simulate(tool, d, load_c, top):
             columns += chain_columns(part, n)
         elif part.startswith("r"):
             columns.append(f"onoise_r.{inside}rz" if part == "rz" else f"onoise_{part}")
+        elif tool == "folded":
+            kind = dict(folded.INSIDE, m12=NFET, m13=PFET, m14=PFET, m15=NFET)[part]
+            name = f"onoise.m.{'' if int(part[1:]) > 11 else inside}x{part}.m{kind}"
+            columns += [name, f"{name}.1overf"]
         else:
             device = PFET if part in PMOS or (part == "m6" and inside) else NFET
             where = "" if part == "m8" else inside
@@ -165,6 +175,16 @@ def by_hand(tool, d):
             lambda f: at_gate(alone["transistor"], f) + resistor
     if tool == "chain":
         return chain_by_hand(d)
+    if tool == "folded":
+        gates = {"source": d["source"]["vgs"], "mirror": d["mirror"]["vgs"]}
+        alone = measure({
+            "pair": (NFET, d["pair"], d["length"], VDD - ROOM, VCM, d["tail_voltage"]),
+            "source": (PFET, d["source"], d["source"]["length"], VDD - ROOM,
+                       VDD - gates["source"], VDD),
+            "mirror": (NFET, d["mirror"], d["mirror"]["length"], ROOM, gates["mirror"], 0)})
+        ratios = {name: alone[name]["gm"] / alone["pair"]["gm"] for name in gates}
+        return {**alone, "ratios": ratios}, lambda f: 2 * at_gate(alone["pair"], f) + sum(
+            2 * ratio ** 2 * at_gate(alone[name], f) for name, ratio in ratios.items())
     amp = d["opamp"] if tool == "filter" else d
     low, vgs = amp["tail_voltage"], amp["mirror"]["vgs"]
     alone = measure({
@@ -239,7 +259,8 @@ def add_up(points, low, high):
 def check(tool, d, load):
     """Everything the page shows. `load` is in pF."""
     # The filter's own output decides what counts. For the others, stop where the gain ends.
-    high = {"size": "bandwidth", "pair": "speed", "opamp": "speed", "filter": "cutoff",
+    high = {"size": "bandwidth", "pair": "speed", "opamp": "speed", "folded": "speed",
+            "filter": "cutoff",
             "chain": "upper" if d.get("kind") == "band" else "cutoff"}[tool]
     high = d[high] * (100 if tool in ("filter", "chain") else 1)
     spectrum, flicker = simulate(tool, d, load * 1e-12, high * 1.3)

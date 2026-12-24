@@ -3,7 +3,7 @@
 Double-clicking the app runs this file. It starts a small web server that only
 this computer can reach, shows ui.html in its own window, and runs the
 simulations in amplifier.py, sizing.py, diffpair.py, opamp.py, filter.py, cascade.py,
-corners.py and mismatch.py when the window asks.
+mirror.py, folded.py, corners.py and mismatch.py when the window asks.
 It stops by itself when the window is closed.
 
 For development:  python app.py --no-window   (prints the address to open)
@@ -31,6 +31,7 @@ import corners
 import designs
 import diffpair
 import filter as lowpass
+import folded
 import mirror
 import mismatch
 import noise
@@ -238,6 +239,8 @@ class Handler(BaseHTTPRequestHandler):
                                    diffpair.check_targets, diffpair.run_pair),
                 f"/{TOKEN}/opamp": (("gain", "speed", "load", "margin", "gmid"),
                                     opamp.check_targets, opamp.run_opamp),
+                f"/{TOKEN}/folded": (("gain", "speed", "load", "margin", "gmid"),
+                                     folded.check_targets, folded.run_folded),
                 f"/{TOKEN}/filter": (("cutoff", "q", "cap", "load", "within"),
                                      lowpass.check_targets, lowpass.run_filter),
                 f"/{TOKEN}/chain": (("kind", "shape", "order", "cutoff", "upper", "within",
@@ -255,8 +258,10 @@ class Handler(BaseHTTPRequestHandler):
             # The sizing pages can also ask for one particular length
             extra = ({"length": float(asked["length"])}
                      if "length" in asked and run in (
-                         sizing.run_sizing, diffpair.run_pair, opamp.run_opamp) else {})
-            if "offset" in asked and run in (diffpair.run_pair, opamp.run_opamp):
+                         sizing.run_sizing, diffpair.run_pair, opamp.run_opamp,
+                         folded.run_folded) else {})
+            if "offset" in asked and run in (diffpair.run_pair, opamp.run_opamp,
+                                             folded.run_folded):
                 extra["offset"] = float(asked["offset"])
                 if not 0 < extra["offset"] < math.inf:
                     raise ValueError

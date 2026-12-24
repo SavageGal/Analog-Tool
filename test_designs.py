@@ -18,6 +18,7 @@ import corners
 import designs
 import diffpair
 import filter as lowpass
+import folded
 import mirror
 import mismatch
 import noise
@@ -29,6 +30,8 @@ CASES = {
     "pair": ({"gain": 40, "speed": 10, "load": 1, "gmid": 15}, diffpair.run_pair),
     "opamp": ({"gain": 1000, "speed": 10, "load": 1, "margin": 60, "gmid": 15},
               opamp.run_opamp),
+    "folded": ({"gain": 1000, "speed": 10, "load": 1, "margin": 60, "gmid": 15},
+               folded.run_folded),
     "filter": ({"cutoff": 1, "q": 0.707, "cap": 1, "load": 1, "within": 5},
                lowpass.run_filter),
     "chain": ({"kind": 2, "shape": 0, "order": 2, "cutoff": 0.1, "upper": 1, "within": 5,

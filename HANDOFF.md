@@ -1,14 +1,15 @@
 # Handoff
 
-Updated for version 0.15.0, 24 December 2026. Update this file with every build.
+Updated for version 0.16.0, 24 December 2026. Update this file with every build.
 
 ## Where things stand
 
 - **Goal:** an efficient Windows app for learning and doing analog circuit design,
   which anyone can download.
-- **Latest build:** 0.15.0 adds the current mirror, simple and cascode. Since 0.4.0, GitHub tests each version on
+- **Latest build:** 0.16.0 adds a folded-cascode op-amp. Since 0.4.0, GitHub tests each version on
   real Windows and publishes it by itself.
-- **Next:** add what other tools offer and this one lacks. Next up is a cascode op-amp, which gets more gain from one stage. It needs tables at more drain voltages.
+- **Next:** the list of gaps found by comparing other tools is finished. Ask Shefalika what to build next. Ideas: changing sizes on the
+  cascode op-amp and mirror pages, a filter that uses the cascode op-amp, a voltage reference.
 
 | Step | What | State |
 |---|---|---|
@@ -28,7 +29,7 @@ Updated for version 0.15.0, 24 December 2026. Update this file with every build.
 | 11 | Variation in the supply, resistors and capacitors | Done, 0.13.0 |
 | 12 | More filters: high-pass, band-pass, higher orders, named shapes | Done, 0.14.0 |
 | 13 | Current mirror, simple and cascode | Done, 0.15.0 |
-| 14 | Cascode op-amp | Next |
+| 14 | Folded-cascode op-amp | Done, 0.16.0 |
 
 ## How it works
 
@@ -70,6 +71,12 @@ as extra capacitance. The app calls this tool `chain`. A band-pass is the high-p
 For the current mirror, `mirror.py` gets widths and the random error from `sink_table.json`, and lists designs from the smallest
 up. The steady error depends on the whole curve, so it simulates them 20 at a time until one passes. It has no noise or
 tolerance check. With "Reach the targets everywhere", it aims for a lower output voltage when the hot transistors run out of it.
+
+For the folded-cascode op-amp, `folded.py` uses four more tables. `low_n` and `low_p` are the transistors next to ground and the
+supply, with 0.25 V across them (`ROOM` in `make_table.py`). `top_n` and `top_p` are their cascodes, with the drain at the
+op-amp's normal output, 1.1 V. The speed sets the current, so the app only searches the lengths and the outer transistors'
+gm/ID, about 9,000 combinations in half a second, and keeps the smallest. The currents come from ideal references, which
+are set a little higher than their copies to make up for the lower voltage across the copies.
 
 After each design, the page asks for `/everywhere`. `corners.py` then simulates the same design
 with SKY130's tt, ff, ss, fs and sf models at -40, 27 and 125 degrees. `amplifier.conditions`
@@ -135,7 +142,7 @@ version back, don't push the new `VERSION` yet.
 
 ## Testing
 
-Run `test_sizing.py`, `test_diffpair.py`, `test_opamp.py`, `test_filter.py`, `test_cascade.py`, `test_mirror.py`,
+Run `test_sizing.py`, `test_diffpair.py`, `test_opamp.py`, `test_filter.py`, `test_cascade.py`, `test_mirror.py`, `test_folded.py`,
 `test_corners.py`, `test_mismatch.py`, `test_noise.py`, `test_designs.py`, `test_charts.py`,
 `test_change.py` and `test_tolerance.py` first. The first four size 20 to 25
 random targets and simulate every one.

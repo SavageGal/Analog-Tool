@@ -192,6 +192,7 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
     <button type="button" role="tab" id="tab-mirror" aria-controls="view-mirror" aria-selected="false" tabindex="-1">Size a current mirror</button>
     <button type="button" role="tab" id="tab-pair" aria-controls="view-pair" aria-selected="false" tabindex="-1">Size a differential pair</button>
     <button type="button" role="tab" id="tab-opamp" aria-controls="view-opamp" aria-selected="false" tabindex="-1">Size an op-amp</button>
+    <button type="button" role="tab" id="tab-folded" aria-controls="view-folded" aria-selected="false" tabindex="-1">Size a cascode op-amp</button>
     <button type="button" role="tab" id="tab-filter" aria-controls="view-filter" aria-selected="false" tabindex="-1">Design a filter</button>
     <button type="button" role="tab" id="tab-chain" aria-controls="view-chain" aria-selected="false" tabindex="-1">More filters</button>
     <button type="button" role="tab" id="tab-charts" aria-controls="view-charts" aria-selected="false" tabindex="-1">Transistor charts</button>
@@ -554,6 +555,90 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
       still gain, feedback pushes the wrong way and the op-amp oscillates. The capacitor slows the first stage on
       purpose, so the gain has already fallen to 1 before that happens. The phase left over is the phase margin.</p>
     <ol id="o-steps"></ol>
+  </section>
+  </div>
+
+  <div id="view-folded" role="tabpanel" aria-labelledby="tab-folded" hidden>
+  <div class="problem" role="alert" hidden></div>
+  <div class="bench wide">
+    <form autocomplete="off">
+      <label>Gain, at least
+        <span class="field"><input id="k-gain" inputmode="decimal" value="1000"><span>×</span></span></label>
+      <label>Speed, where gain falls to 1
+        <span class="field"><input id="k-speed" inputmode="decimal" value="10"><span>MHz</span></span></label>
+      <label>Load capacitor
+        <span class="field"><input id="k-load" inputmode="decimal" value="1"><span>pF</span></span></label>
+      <label>Phase margin, 45 to 75
+        <span class="field"><input id="k-margin" inputmode="decimal" value="60"><span>degrees</span></span></label>
+      <label>Pair’s g<sub>m</sub>/I<sub>D</sub>, 8 to 22
+        <span class="field"><input id="k-gmid" inputmode="decimal" value="15"><span>per volt</span></span></label>
+      <label>Largest offset, if it matters
+        <span class="field"><input id="k-offset" data-optional="offset" inputmode="decimal" placeholder="any"><span>mV</span></span></label>
+      <div class="try">
+        <h2>Try these</h2>
+        <button type="button" data-set="1000,10,1,60,15">Starting design</button>
+        <button type="button" data-set="1000,10,1,60,15" data-offset="10">Small offset</button>
+        <button type="button" data-set="2500,1,1,60,15">High gain</button>
+        <button type="button" data-set="200,150,1,60,12">High speed</button>
+        <button type="button" data-set="1000,10,10,60,15">Heavy load</button>
+      </div>
+    </form>
+    <div class="schematic live"><svg viewBox="-50 0 780 570" role="img" aria-label="Folded-cascode op-amp: the pair’s current is folded into two stacks of four transistors, with a mirror at the bottom">
+      <g class="wire"><path d="M350 90H378M378 80V146M378 136H350M390 86V140M350 210H378M378 200V266M378 256H350M390 206V260M350 314H378M378 304V370M378 360H350M390 310V364M350 424H378M378 414V480M378 470H350M390 420V474M350 50V90M350 136V210M350 256V314M350 360V424M350 470V506M330 506H370M338 513H362M345 520H355M540 90H512M512 80V146M512 136H540M500 86V140M540 210H512M512 200V266M512 256H540M500 206V260M540 314H512M512 304V370M512 360H540M500 310V364M540 424H512M512 414V480M512 470H540M500 420V474M540 50V90M540 136V210M540 256V314M540 360V424M540 470V506M520 506H560M528 513H552M535 520H545M390 113H500M390 233H500M390 337H500M390 447H500M330 50H560M350 284H478V447M540 284H595M130 330H102M102 320V386M102 376H130M90 326V380M210 330H238M238 320V386M238 376H210M250 326V380M170 430H142M142 420V486M142 476H170M130 426V480M130 330V158H540M210 330V184H350M130 376V396H210V376M170 396V430M170 476V506M150 506H190M158 513H182M165 520H175M90 353H50M250 353H290M130 453H90"/><path d="M362 85l12 5 -12 5M362 205l12 5 -12 5M366 355l-12 5 12 5M366 465l-12 5 12 5M528 85l-12 5 12 5M528 205l-12 5 12 5M524 355l12 5 -12 5M524 465l12 5 -12 5M114 371l12 5 -12 5M226 371l-12 5 12 5M154 471l12 5 -12 5"/></g>
+      <g fill="#18241d"><circle cx="540" cy="158" r="4"/><circle cx="350" cy="184" r="4"/><circle cx="350" cy="284" r="4"/><circle cx="540" cy="284" r="4"/><circle cx="478" cy="447" r="4"/><circle cx="170" cy="396" r="4"/></g>
+      <g fill="#e9f1e4" stroke="#18241d" stroke-width="2.2"><circle cx="45" cy="353" r="5"/><circle cx="295" cy="353" r="5"/><circle cx="85" cy="453" r="5"/><circle cx="600" cy="284" r="5"/></g>
+      <text x="445" y="36" text-anchor="middle">Supply <tspan class="value">1.8 V</tspan></text>
+      <text x="436" y="104" text-anchor="middle" class="value" id="k-gate-s"></text><text x="436" y="224" text-anchor="middle" class="value" id="k-gate-p"></text><text x="434" y="328" text-anchor="middle" class="value" id="k-gate-n"></text>
+      <text x="556" y="108">Current sources, each</text><text x="556" y="130" class="value" id="k-source"></text>
+      <text x="556" y="224">Cascodes, each</text><text x="556" y="246" class="value" id="k-top-p"></text>
+      <text x="612" y="280">Output</text><text x="612" y="302" class="value" id="k-out"></text>
+      <text x="556" y="338">Cascodes, each</text><text x="556" y="360" class="value" id="k-top-n"></text>
+      <text x="556" y="442">Mirror, each</text><text x="556" y="464" class="value" id="k-mirror"></text>
+      <text x="336" y="234" text-anchor="end">Stack current</text><text x="336" y="256" text-anchor="end" class="value" id="k-stack"></text>
+      <text x="116" y="248" text-anchor="end">Pair, each</text><text x="116" y="270" text-anchor="end" class="value" id="k-pair"></text>
+      <text x="45" y="338" text-anchor="middle">Input −</text><text x="293" y="338" text-anchor="middle">Input +</text>
+      <text x="184" y="419" class="value" id="k-tail-i"></text><text x="184" y="449">Tail</text><text x="184" y="471" class="value" id="k-tail"></text>
+      <text x="74" y="448" text-anchor="end">Reference</text><text x="74" y="470" text-anchor="end" class="value" id="k-ref"></text>
+      <text x="340" y="556" text-anchor="middle">Sized from your target. Transistors are shown as width / length.</text>
+    </svg></div>
+    <section class="results live">
+      <h2>Does it reach the target?</h2>
+      <table>
+        <thead><tr><th scope="col">Result</th><th scope="col">Target</th>
+          <th scope="col"><i class="key sim"></i>Simulated</th><th scope="col"></th></tr></thead>
+        <tbody id="k-rows"></tbody>
+      </table>
+      <p class="verdict" id="k-verdict" aria-live="polite"></p>
+    </section>
+  </div>
+  <div class="plots live">
+    <section class="full"><h2>Every length that works</h2>
+      <p class="legend">Smallest first. All of them need about the same current. Choose a row to use it instead.</p>
+      <table class="pick"><thead><tr><th scope="col">Pair length</th><th scope="col">Pair width</th><th scope="col">Current sources</th>
+        <th scope="col">PMOS cascodes</th><th scope="col">NMOS cascodes</th><th scope="col">Mirror</th><th scope="col">Gate area</th><th scope="col">Offset</th><th scope="col">Gain</th></tr></thead>
+        <tbody id="k-lengths"></tbody></table></section>
+    <section class="plot"><h2>Gain at each frequency</h2>
+      <p class="legend"><span><i class="key sim"></i>Simulated, with no feedback</span></p>
+      <div id="k-gain-plot"></div><p class="readout" id="k-gain-read"></p></section>
+    <section class="plot"><h2>Phase at each frequency</h2>
+      <p class="legend"><span><i class="key sim"></i>Simulated</span><span>The dot is where the gain falls to 1</span></p>
+      <div id="k-phase-plot"></div><p class="readout" id="k-phase-read"></p></section>
+    <section class="plot"><h2>Copying a 0.2 V step</h2>
+      <p class="legend"><span><i class="key" style="background:#18241d"></i>Input</span><span><i class="key sim"></i>Output, fed back to the − input</span></p>
+      <div id="k-step-plot"></div><p class="readout" id="k-step-read"></p></section>
+    <section><h2>Does every transistor have room to work?</h2>
+      <p class="legend">To act as a good current source, a transistor needs more voltage across it than its minimum.</p>
+      <table><thead><tr><th scope="col">Transistor</th><th scope="col">Needs</th><th scope="col"><i class="key sim"></i>Has</th><th scope="col"></th></tr></thead>
+        <tbody id="k-room"></tbody></table></section>
+  </div>
+  <section class="working live">
+    <h2>How the sizes were found</h2>
+    <p>One stage gives little gain when its output leaks. Here a second transistor, the cascode, stands between the output
+      and each transistor that sets the current. It holds that transistor’s voltage still, so hardly any signal leaks away. Two
+      such stacks don’t fit above the pair in 1.8 V, so the pair’s current is folded. The current sources at the
+      top feed both, and when the pair takes more, the stack gets less. The load is the only slow point, so it does the
+      job of a compensation capacitor.</p>
+    <ol id="k-steps"></ol>
   </section>
   </div>
 
@@ -1008,7 +1093,10 @@ function showLuck(box, d, wanted, more) {
 function showChance(box, d, wanted, more) {
   histogram(box, more.offsets.map(q => q * 1e3), 3 * more.spread * 1e3, "Offset, mV", " mV", mV(3 * more.spread));
   const name = q => String(+q.toPrecision(3));
-  const kinds = [["Pair", ["m1", "m2"], d.chosen.pair, d.chosen.length], ["Mirror", ["m3", "m4"], d.chosen.mirror, d.chosen.mirror.length],
+  const f = d.chosen, area = t => [t, t.length];
+  const kinds = f.top_p ? [["Pair", ["m1", "m2"], ...area(f.pair)], ["Current sources", ["m3", "m4"], ...area(f.source)], ["Mirror", ["m10", "m11"], ...area(f.mirror)],
+    ["PMOS cascodes", ["m6", "m7"], ...area(f.top_p)], ["NMOS cascodes", ["m8", "m9"], ...area(f.top_n)], ["Tail", ["m5"], f.tail, 1]]
+    : [["Pair", ["m1", "m2"], d.chosen.pair, d.chosen.length], ["Mirror", ["m3", "m4"], d.chosen.mirror, d.chosen.mirror.length],
     ["Tail", ["m5"], d.chosen.tail, 1], ["Driver", ["m6"], d.chosen.driver, d.chosen.driver?.length], ["Current source", ["m7"], d.chosen.source, 1]];
   const shares = kinds.filter(k => k[2]).map(([kind, names, t, long]) => [kind, t.width * long,
     names.reduce((sum, n) => sum + more.parts[n] ** 2, 0) / more.spread ** 2]);
@@ -1050,6 +1138,7 @@ function showNoise(box, d, tool, load, more) {
     : `${Math.round((1 - slow) * 100)}% of the total is thermal noise. A higher g<sub>m</sub>, which takes more current, makes it weaker.`;
   const at = t => Math.sqrt(t.thermal + t.flicker / 1e3 ** t.slope);
   const terms = tool === "chain" ? [] : tool === "size" ? [`${root(at(h.transistor))} from the transistor`, `${root(Math.sqrt(h.resistor))} from the resistor`]
+    : h.ratios ? [`√2 × ${root(at(h.pair))} from the pair`, `√2 × ${digits(h.ratios.source)} × ${root(at(h.source))} from the current sources`, `√2 × ${digits(h.ratios.mirror)} × ${root(at(h.mirror))} from the mirror`]
     : [`√2 × ${root(at(h.pair))} from the pair`, `√2 × ${digits(h.ratio)} × ${root(at(h.mirror))} from the mirror`,
       ...(h.resistors ? [`${root(Math.sqrt(h.resistors))} from the resistors`] : [])];
   box.querySelector(".said").innerHTML = tool === "chain" ? `${what} The noise of each stage also goes through all the stages after it.`
@@ -1214,7 +1303,7 @@ function timeTicks(end) {                      // seconds -> [ticks, unit name]
   return [ticks, name];
 }
 
-function opampPlots(d) {
+function opampPlots(d, id = "o") {
   const r = d.response, f = r.map(p => p[0]), s = d.sim;
   const lo = Math.floor(Math.log10(f[0])), hi = 10, x = v => X((Math.log10(v) - lo) / (hi - lo));
   const every = Math.ceil((hi - lo) / 6), xt = [];
@@ -1224,21 +1313,74 @@ function opampPlots(d) {
 
   const top = Math.ceil(Math.log10(r[0][1])), y = v => Y((Math.log10(v) + 3) / (top + 3)), yt = [];
   for (let n = -3; n <= top; n++) yt.push([(n + 3) / (top + 3), n < 0 ? String(10 ** n) : (10 ** n).toLocaleString("en-US"), n === 0]);
-  $("o-gain-plot").innerHTML = frame(xt, yt, "Frequency", "Gain", path(r.map(p => [x(p[0]), y(p[1])]), SIM) + dot(y(1)));
-  hover($("o-gain-plot"), $("o-gain-read"), f.length, i => x(f[i]), i => `${unit(f[i], "Hz")}: ${digits(r[i][1])}×`, rest);
+  $(id + "-gain-plot").innerHTML = frame(xt, yt, "Frequency", "Gain", path(r.map(p => [x(p[0]), y(p[1])]), SIM) + dot(y(1)));
+  hover($(id + "-gain-plot"), $(id + "-gain-read"), f.length, i => x(f[i]), i => `${unit(f[i], "Hz")}: ${digits(r[i][1])}×`, rest);
 
   const v = q => Y((q + 270) / 270);
-  $("o-phase-plot").innerHTML = frame(xt, [-270, -225, -180, -135, -90, -45, 0].map(q => [(q + 270) / 270, `${q}°`.replace("-", "−"), q === -180]),
+  $(id + "-phase-plot").innerHTML = frame(xt, [-270, -225, -180, -135, -90, -45, 0].map(q => [(q + 270) / 270, `${q}°`.replace("-", "−"), q === -180]),
     "Frequency", "Phase", path(r.map(p => [x(p[0]), v(p[2])]), SIM) +
     `<text x="${X(.02)}" y="${v(-180) - 6}">Feedback turns against itself at −180°</text>` + (s.speed === null ? "" : dot(v(s.phase_margin - 180))));
-  hover($("o-phase-plot"), $("o-phase-read"), f.length, i => x(f[i]), i => `${unit(f[i], "Hz")}: ${r[i][2].toFixed(0)}°`.replace("-", "−"),
+  hover($(id + "-phase-plot"), $(id + "-phase-read"), f.length, i => x(f[i]), i => `${unit(f[i], "Hz")}: ${r[i][2].toFixed(0)}°`.replace("-", "−"),
     s.phase_margin === null ? rest : `The dot is ${Math.round(s.phase_margin)}° above −180°. That is the phase margin.`);
 
   const w = d.step, end = w.at(-1)[0], [tt, name] = timeTicks(end), tx = t => X(t / end), vy = q => Y((q - 0.95) / 0.3);
-  $("o-step-plot").innerHTML = frame(tt, [0.95, 1, 1.05, 1.1, 1.15, 1.2, 1.25].map(q => [(q - 0.95) / 0.3, q.toFixed(2)]),
+  $(id + "-step-plot").innerHTML = frame(tt, [0.95, 1, 1.05, 1.1, 1.15, 1.2, 1.25].map(q => [(q - 0.95) / 0.3, q.toFixed(2)]),
     `Time, ${name}`, "Voltage, V", path(w.map(p => [tx(p[0]), vy(p[1])]), INK) + path(w.map(p => [tx(p[0]), vy(p[2])]), SIM));
-  hover($("o-step-plot"), $("o-step-read"), w.length, i => tx(w[i][0]),
+  hover($(id + "-step-plot"), $(id + "-step-read"), w.length, i => tx(w[i][0]),
     i => `${unit(w[i][0], "s")}: input ${w[i][1].toFixed(3)} V, output ${w[i][2].toFixed(3)} V`, rest);
+}
+
+/* ---------- the folded-cascode op-amp ---------- */
+function showFolded(d, asked) {
+  if (!d.designs.length)
+    return d.best_gain === null
+      ? "This circuit can’t be that fast into that load. Lower the speed, the load or the phase margin, or lower gm/ID."
+      : d.best_offset !== null ? smallestOffset(d)
+      : `No design reaches that gain at this speed. The most it can give is about ${digits(d.best_gain)}×. Lower the gain or the pair’s gm/ID, or use the two-stage op-amp.`;
+  const c = d.chosen, s = d.sim, um = t => `${across(t)} / ${t.length} µm`, V = x => x.toFixed(2) + " V";
+  const say = { pair: um(c.pair), source: um(c.source), "top-p": um(c.top_p), "top-n": um(c.top_n), mirror: um(c.mirror),
+    tail: `${across(c.tail)} / 1 µm`, ref: unit(c.tail_reference, "A"), "tail-i": unit(s.devices.m5.id, "A"), stack: unit(s.devices.m9.id, "A"),
+    "gate-s": V(1.8 - c.source.vgs), "gate-p": V(s.gate_p), "gate-n": V(s.gate_n), out: V(s.vout) };
+  for (const [name, text] of Object.entries(say)) $("k-" + name).textContent = text;
+  $("k-rows").innerHTML = row("Voltage gain", asked.gain, s.gain, x => digits(x) + "×") +
+    row("Speed, where gain is 1", asked.speed * 1e6, s.speed, x => unit(x, "Hz")) +
+    row("Phase margin", asked.margin, s.phase_margin, x => Math.round(x) + "°") +
+    fact("Lowest output", V(s.lowest)) + fact("Highest output", V(s.highest)) +
+    fact("Settles to within 1% in", unit(s.settling, "s")) +
+    fact("Fastest output change", `${digits(s.slew / 1e6)} V/µs`) +
+    fact("Power, with references", unit((s.supply_current + c.tail_reference + c.source_reference + c.helper_n.current + c.helper_p.current) * 1.8, "W"));
+  $("k-verdict").textContent = s.phase_margin > asked.margin + 10
+    ? `The phase margin is ${Math.round(s.phase_margin - asked.margin)}° more than you need. The load is the only slow point here, so a heavier load would make the op-amp slower, but never less steady.`
+    : "The fold is getting close to its speed limit, and that uses up phase margin. A lower gain would allow shorter, faster transistors.";
+  $("k-lengths").innerHTML = d.designs.map(q => `<tr class="${q.length === c.length ? "on" : ""}">
+    <td><label><input type="radio" name="folded-length" value="${q.length}" ${q.length === c.length ? "checked" : ""}>${q.length} µm</label></td>
+    <td>${digits(q.pair.width)} µm</td><td>${um(q.source)}</td><td>${um(q.top_p)}</td><td>${um(q.top_n)}</td><td>${um(q.mirror)}</td>
+    <td>${digits(q.area)} µm²</td><td>±${mV(3 * q.offset)}</td><td>${digits(q.gain)}×</td></tr>`).join("");
+  $("k-room").innerHTML = room(s.devices, [["Pair", "m2"], ["Tail", "m5"], ["Current source", "m4"], ["PMOS cascode", "m7"], ["NMOS cascode", "m9"], ["Mirror", "m11"]]);
+  foldedSteps(c, asked);
+  opampPlots(d, "k");
+}
+
+function foldedSteps(c, asked) {
+  const A = x => unit(x, "A"), S = x => unit(x, "S"), R = x => unit(x, "Ω"), F = x => unit(x, "F"), one = t => 1 / Math.sqrt(t.match);
+  const up = c.source.gm / c.pair.gm, down = c.mirror.gm / c.pair.gm;
+  const plain = 1 / (c.source.gds + c.pair.gds);
+  $("k-steps").innerHTML = [
+    ["Speed decides the pair’s g<sub>m</sub>", `The pair charges the load, plus the transistors’ own capacitance. The app aims 7% above your target. At the fold, ${Math.round(c.through * 100)}% of the signal goes down the stack, so g<sub>m</sub> has to be a little higher.`,
+      `g<sub>m</sub> ≈ 2π × ${unit(c.speed, "Hz")} × ${F(asked.load * 1e-12 + c.added)} / ${digits(c.through)}<br>= <b>${S(c.gm)}</b><br>I<sub>D</sub> = g<sub>m</sub> / ${digits(c.gmid)} per volt = <b>${A(c.current)}</b> each side`],
+    ["Share out the current", "Each stack gets 1.2 × the current of one side of the pair. When a large input sends the whole tail current to one side, that stack still has some left. The sources at the top supply both.",
+      `Stack: 1.2 × ${A(c.current)} = <b>${A(c.stack_current)}</b><br>Source: ${A(c.current)} + ${A(c.stack_current)} = <b>${A(c.current + c.stack_current)}</b>`],
+    ["Share out the voltage", "The transistors next to the supply and ground get 0.25 V each. A cascode’s gate sits one gate-source voltage beyond that. Two extra transistors, not drawn, make these gate voltages.",
+      `NMOS: 0.25 + ${digits(c.top_n.vgs)} = <b>${digits(c.gate_n)} V</b><br>PMOS: 1.8 − 0.25 − ${digits(c.top_p.vgs)} = <b>${digits(c.gate_p)} V</b>`],
+    ["The cascodes raise the resistance", `Without its cascode, the upper side would leak through only ${R(plain)}. The cascode makes that ${digits(c.above * (c.source.gds + c.pair.gds), 2)} times higher. The lower side works the same way.`,
+      `Upper: <b>${R(c.above)}</b><br>Lower: <b>${R(c.below)}</b><br>Both in parallel: <b>${R(c.rout)}</b>`],
+    ["Gain decides the lengths", "The app tries several lengths for all five kinds of transistor, and keeps the smallest design that has enough gain.",
+      `A = ${S(c.gm)} × ${digits(c.through)} × ${R(c.rout)} = <b>${digits(c.gain)}×</b>`],
+    ["Check the phase", "The load uses 90° of the 180°. The fold and the mirror are much faster, so they use up little of the rest.",
+      `Fold: ${unit(c.fold_speed, "Hz")}<br>Mirror: ${unit(c.mirror_speed, "Hz")}<br>Phase margin by hand: <b>${Math.round(c.phase)}°</b>`],
+    ["Area decides the offset", "The pair, the current sources and the mirror all add to it. The cascodes don’t, because they only pass on the current they get. Each one counts by its g<sub>m</sub> over the pair’s, and they add up as squares.",
+      `Pair: √2 × ${mV(one(c.pair), 3)}<br>Sources: √2 × ${mV(one(c.source), 3)} × ${digits(up)}<br>Mirror: √2 × ${mV(one(c.mirror), 3)} × ${digits(down)}<br>Together: ${mV(c.offset, 3)}. Three times that: <b>±${mV(3 * c.offset)}</b>`]
+  ].map(([t, why, sum]) => `<li><div><strong>${t}</strong><br>${why}</div><div class="sum">${sum}</div></li>`).join("");
 }
 
 /* ---------- the filter ---------- */
@@ -1472,7 +1614,9 @@ const NOTE = {
   pair: "The reference current and supply stay as designed here. The next check varies them.",
   opamp: "The reference current, supply, resistor and capacitor stay as designed here. The next check varies them.",
   filter: "The resistors, capacitors, supply and reference current stay as designed here. The next check varies them." };
+CHECKS.folded = CHECKS.opamp;
 NOTE.chain = NOTE.filter;
+NOTE.folded = NOTE.pair;
 NOTE.mirror = "The reference current and supply stay as designed here. A mirror copies whatever reference it gets, so an error there goes straight to the output.";
 const WHERE = "In heat and cold, with fast and slow transistors";
 const capital = text => text[0].toUpperCase() + text.slice(1);
@@ -1700,6 +1844,7 @@ const byHand = page("view-hand", "design", { current: "current", width: "width",
 const pairs = page("view-pair", "pair", { gain: "p-gain", speed: "p-speed", load: "p-load", gmid: "p-gmid" }, showPair);
 const mirrors = page("view-mirror", "mirror", { input: "m-input", output: "m-output", low: "m-low", within: "m-within", random: "m-random", cascode: "m-cascode" }, showMirror);
 const opamps = page("view-opamp", "opamp", { gain: "o-gain", speed: "o-speed", load: "o-load", margin: "o-margin", gmid: "o-gmid" }, showOpamp);
+const foldeds = page("view-folded", "folded", { gain: "k-gain", speed: "k-speed", load: "k-load", margin: "k-margin", gmid: "k-gmid" }, showFolded);
 const filters = page("view-filter", "filter", { cutoff: "f-cutoff", q: "f-q", within: "f-within", cap: "f-cap", load: "f-load" }, showFilter);
 const chains = page("view-chain", "chain", { kind: "n-kind", shape: "n-shape", order: "n-order", cutoff: "n-cutoff", upper: "n-upper", within: "n-within", cap: "n-cap", load: "n-load" }, showChain);
 $("n-kind").addEventListener("change", chainFields);
@@ -1708,7 +1853,7 @@ $("n-parts").addEventListener("click", e => {
   if (q) openOpamp(q);
 });
 
-for (const [table, tool] of [["z-lengths", sizing], ["p-lengths", pairs], ["o-lengths", opamps]]) {
+for (const [table, tool] of [["z-lengths", sizing], ["p-lengths", pairs], ["o-lengths", opamps], ["k-lengths", foldeds]]) {
   $(table).addEventListener("change", e => tool.also({ length: Number(e.target.value) }));
   $(table).addEventListener("click", e => {
     const input = e.target.closest("tr").querySelector("input");
@@ -1807,6 +1952,7 @@ const TABS = { size: [sizing, ...AMPLIFIER], hand: [byHand, ...AMPLIFIER],
   mirror: [mirrors, "Current mirror", "Copies a current. 1.8 V supply."],
   pair: [pairs, "Differential pair", "Amplifies the difference between two inputs. 1.8 V supply."],
   opamp: [opamps, "Two-stage op-amp", "A differential pair followed by a second amplifier. 1.8 V supply."],
+  folded: [foldeds, "Folded-cascode op-amp", "Gets high gain from a single stage. 1.8 V supply."],
   filter: [filters, "Low-pass filter", "Keeps slow signals and removes fast ones. 1.8 V supply."],
   chain: [chains, "Filters with several stages", "Low-pass, high-pass and band-pass filters with a known shape. 1.8 V supply."],
   charts: [chartsPage, "Transistor charts", "What one transistor offers, before you build a circuit with it."] };
@@ -1918,7 +2064,7 @@ for (const [name, tool, where] of [["pair", pairs, "view-pair"], ["opamp", opamp
 function suggest() {
   const v = TABS[now][0].values(), title = TABS[now][1];
   $("keep-name").placeholder = title + { size: ` ${v.gain}x ${v.bandwidth} MHz`, hand: ` ${v.current} uA ${v.width} by ${v.length} um`,
-    mirror: ` ${v.input} to ${v.output} uA`, pair: ` ${v.gain}x ${v.speed} MHz`, opamp: ` ${v.gain}x ${v.speed} MHz`, filter: ` ${v.cutoff} MHz Q ${v.q}`,
+    mirror: ` ${v.input} to ${v.output} uA`, pair: ` ${v.gain}x ${v.speed} MHz`, opamp: ` ${v.gain}x ${v.speed} MHz`, folded: ` ${v.gain}x ${v.speed} MHz`, filter: ` ${v.cutoff} MHz Q ${v.q}`,
     chain: ` ${LOOK[v.shape]} ${["low-pass", "high-pass", "band-pass"][v.kind]} ${v.cutoff} MHz` }[now] || "";
 }
 function keepSay(text) { $("keep-said").textContent = text; replacing = ""; }

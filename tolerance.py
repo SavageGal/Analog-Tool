@@ -28,6 +28,7 @@ LIMITS = {"supply": 0.10, "reference": 0.15, "resistor": 0.15, "capacitor": 0.10
 PARTS = {"size": ("supply", "reference", "resistor"),
          "pair": ("supply", "reference"),
          "opamp": ("supply", "reference", "resistor", "capacitor"),
+         "folded": ("supply", "reference"),
          "filter": ("supply", "reference", "resistor", "capacitor"),
          "chain": ("supply", "reference", "resistor", "capacitor")}
 
@@ -39,6 +40,10 @@ def off(tool, d, scale):
         return {**d, "current": d["current"] * current, "rd": d["rd"] * r}
     if tool == "pair":
         return {**d, "tail_current": d["tail_current"] * current}
+    if tool == "folded":                    # all its currents come from one reference
+        return {**d, **{key: d[key] * current for key in ("tail_reference", "source_reference")},
+                **{key: {**d[key], "current": d[key]["current"] * current}
+                   for key in ("helper_n", "helper_p")}}
     if tool == "opamp":
         return {**d, "tail_current": d["tail_current"] * current,
                 "resistor": d["resistor"] * r, "cap": d["cap"] * c}
@@ -92,11 +97,13 @@ def sweep(tool, d, load):
 
 def main():
     import diffpair
+    import folded
     import opamp
     import sizing
     start = {"size": lambda: sizing.run_sizing(10, 20, 1),
              "pair": lambda: diffpair.run_pair(40, 10, 1, 15),
              "opamp": lambda: opamp.run_opamp(1000, 10, 1, 60, 15),
+             "folded": lambda: folded.run_folded(1000, 10, 1, 60, 15),
              "filter": lambda: lowpass.run_filter(1, 0.707, 1, 1, 5),
              "chain": lambda: cascade.run_chain(0, 0, 4, 0.1, 1, 5, 1, 1)}
     parser = argparse.ArgumentParser(description="Check the starting design of a tool.")
@@ -104,7 +111,8 @@ def main():
     tool = parser.parse_args().tool
     found = sweep(tool, start[tool]()["chosen"], 1)
     keys = {"size": ("gain", "bandwidth"), "pair": ("gain", "speed"),
-            "opamp": ("gain", "speed", "phase_margin"), "filter": ("half_power", "error"),
+            "opamp": ("gain", "speed", "phase_margin"),
+            "folded": ("gain", "speed", "phase_margin"), "filter": ("half_power", "error"),
             "chain": ("high_edge", "error")}[tool]
     print(f"{'':36}" + "".join(f"{key:>14}" for key in keys))
     for row in found["rows"] + found["mixes"]:

@@ -1,6 +1,6 @@
 # Analog Design Tool
 
-A Windows app for learning and doing analog circuit design. It has eight tools:
+A Windows app for learning and doing analog circuit design. It has nine tools:
 
 - **Size an amplifier.** Enter the gain, bandwidth and load you need. The app
   finds transistor sizes that reach them, simulates the one you choose, and shows the
@@ -14,6 +14,8 @@ A Windows app for learning and doing analog circuit design. It has eight tools:
   same on both inputs.
 - **Size an op-amp.** Enter the gain, speed, load and phase margin. The app sizes a
   two-stage op-amp for the least current, then shows its gain, phase and step response.
+- **Size a cascode op-amp.** The same targets, reached with a single stage: a folded cascode. It holds its gain
+  better in heat and cold, and a heavier load never makes it unsteady.
 - **Design a filter.** Enter the cutoff frequency, sharpness and accuracy. The app works out
   the parts of an active low-pass filter, sizes the op-amp inside it, and compares it with
   a perfect one.
@@ -23,17 +25,17 @@ A Windows app for learning and doing analog circuit design. It has eight tools:
   Pick a point and use it in a design.
 
 Every sized design is also checked in heat and cold, with fast and slow transistors, and the app
-can resize it to pass everywhere. Another check puts the supply, reference current, resistors and capacitors at their limits. The differential pair and the op-amp are also simulated 200 times with
-random differences between their transistors, which shows how large their offset can get. Every page also shows how much noise the design adds, and
+can resize it to pass everywhere. Another check puts the supply, reference current, resistors and capacitors at their limits. The current mirror, the differential pair and the op-amps are also simulated 200 times with
+random differences between their transistors, which shows how large their offset or error can get. Every page except the mirror's also shows how much noise the design adds, and
 which parts cause it.
 
-On the differential pair and op-amp pages, you can also change any size and see what it was doing.
+On the differential pair and two-stage op-amp pages, you can also change any size and see what it was doing.
 
 You can save a design and open it again, or export it with its transistor models and a one-page report, to run in ngspice
 without this app.
 
-Version 0.15 covers five circuits: the common-source amplifier, the current mirror, the differential pair, the
-two-stage op-amp and Sallen-Key filters.
+Version 0.16 covers six circuits: the common-source amplifier, the current mirror, the differential pair, the
+two-stage op-amp, the folded-cascode op-amp and Sallen-Key filters.
 
 ![The app designing a 1 MHz low-pass filter](docs/screenshot.png)
 
@@ -57,12 +59,14 @@ You need Python 3.8 or newer and [ngspice](https://ngspice.sourceforge.io/downlo
     python diffpair.py       sizes a differential pair and prints the result as text
     python mirror.py         sizes a current mirror and prints the result as text
     python opamp.py          sizes a two-stage op-amp and prints the result as text
+    python folded.py         sizes a folded-cascode op-amp and prints the result as text
     python filter.py         designs a low-pass filter and prints the result as text
     python cascade.py        designs a filter with several stages, and prints it as text
     python amplifier.py      prints the hand comparison as text
     python test_sizing.py    checks the amplifier calculator against simulations
     python test_diffpair.py  checks the differential pair calculator the same way
     python test_opamp.py     checks the op-amp calculator the same way
+    python test_folded.py    checks the folded-cascode op-amp calculator
     python test_filter.py    checks the filter calculator the same way
     python test_cascade.py   checks filters with several stages, and their shapes
     python test_mirror.py    checks the current mirror calculator
@@ -116,6 +120,8 @@ Add `--help` to any of the calculators for its options.
 | `docs/step-11-parts-that-are-off.md` | How the other parts vary, with an example |
 | `docs/step-12-more-filters.md` | Stages, shapes, high-pass and band-pass, with an example |
 | `docs/step-13-current-mirror.md` | How a current mirror works, with an example |
+| `folded.py` | The folded-cascode op-amp calculator |
+| `docs/step-14-folded-cascode.md` | How a folded cascode works, with an example |
 | `HANDOFF.md` | Where the project stands and how to continue it |
 | `CHANGELOG.md` | What changed in each version |
 | `packaging/build_windows.py` | Builds the installer |

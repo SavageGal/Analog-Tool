@@ -1,5 +1,11 @@
 # Changes
 
+## 0.16.0
+
+- New page: size a folded-cascode op-amp, which gets high gain from a single stage.
+- Includes the hot, cold, fast and slow check, random differences, noise, and parts that are off.
+- New guide that compares it with the two-stage op-amp, with an example to work out on paper.
+
 ## 0.15.0
 
 - New page: size a current mirror. Enter the currents, the lowest output voltage and the errors you can accept.

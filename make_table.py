@@ -12,6 +12,10 @@ Each table holds one transistor doing one job, with the voltages it has in that 
     mirror  a PMOS of the current mirror: gate tied to drain
     sink    an NMOS that copies a current: source at ground, drain at 0.9 V, long
     driver  a PMOS in the op-amp's second stage: drain at the op-amp's output
+The folded-cascode op-amp stacks two transistors on each side of its output. The one next
+to the supply or ground has little voltage, and the cascode shields it from the output:
+    low_n, low_p    the NMOS next to ground and the PMOS next to the supply
+    top_n, top_p    their cascodes, with the drain at the op-amp's output
 A name that ends in _hot is for the conditions where most gain is lost: 125 degrees, with
 slow NMOS and fast PMOS transistors.
 
@@ -22,7 +26,9 @@ a table stores:
     gds   how much the current changes with drain voltage, S
     cdd   capacitance the transistor itself adds at the drain, F
     cgg   capacitance of its gate, F (not in the _hot tables)
-    match how alike two of them are, 1/V^2 (pair, mirror and sink only). One over its square root
+    gmb   how much the current changes with the source's voltage alone, S (top_ only). A
+          cascode's source moves, and its body doesn't, which helps it a little.
+    match how alike two of them are, 1/V^2 (pair, mirror, sink and low_ only). One over its square root
           is the standard deviation of the gate voltage that gives a certain current. In
           this form it grows with width, like the others.
 """
@@ -38,6 +44,7 @@ from amplifier import (HERE, MODEL, NFET, PFET, PMODEL, VDD, SpiceError, conditi
 
 VCM = 1.1               # voltage on both inputs of the differential pair
 PAIR_DRAIN = 1.05       # close to what the mirror leaves at the pair's drains
+ROOM = 0.25             # V, across the lower transistor of a cascode
 FREQ = 1e6              # for measuring cdd
 
 # Widths are closer together where a model changes from one parameter set to the next.
@@ -57,6 +64,13 @@ JOBS = {
 }
 JOBS["sink"] = (MODEL, NFET, NFET_WIDTHS, [0.35, 0.5, 0.7, 1, 1.5, 2, 3, 4, 6, 8],
                 (0.3, 1.3), lambda v: (VDD / 2, v, 0))
+JOBS["low_n"] = (MODEL, NFET, NFET_WIDTHS, PAIR_LENGTHS, (0.4, 1.1), lambda v: (ROOM, v, 0))
+JOBS["top_n"] = (MODEL, NFET, NFET_WIDTHS, [0.18, 0.25, 0.35, 0.5, 0.7, 1], (0.4, 1.2),
+                 lambda v: (VCM, ROOM + v, ROOM))
+JOBS["low_p"] = (PMODEL, PFET, PFET_WIDTHS, PAIR_LENGTHS, (0.2, 1.1),
+                 lambda v: (VDD - ROOM, VDD - v, VDD))
+JOBS["top_p"] = (PMODEL, PFET, PFET_WIDTHS, [0.35, 0.5, 0.7, 1, 1.5, 2], (0.2, 1.2),
+                 lambda v: (VCM, VDD - ROOM - v, VDD - ROOM))
 # Hot transistors need less gate voltage, so these tables start lower
 JOBS["pair_hot"] = JOBS["pair"][:4] + ((0.2, 1.1), JOBS["pair"][5])
 JOBS["mirror_hot"] = JOBS["mirror"][:4] + ((0.05, 1.2), JOBS["mirror"][5])
@@ -78,7 +92,9 @@ def characterize(job, width, length):
                       f"Vs{n} s{n} 0 {source:.5g}\n"
                       f"X{n} d{n} g{n} s{n} body {device} w={width} l={length}")
     keys = ("id", "gm", "gds") + (() if job.endswith("_hot") else ("cgg",))
-    inside = [[f"@m.x{n}.m{device}[{key}]" for n in range(len(steps))] for key in keys]
+    if job.startswith("top_"):
+        keys += ("gmb",)
+    inside = [[f"@m.x{n}.m{device}[{'gmbs' if key == 'gmb' else key}]" for n in range(len(steps))] for key in keys]
     name = f"table_{job}_{width}_{length}"
     netlist = "\n".join([
         f"* Transistor data: {job}, W={width} um, L={length} um", model,
@@ -95,7 +111,7 @@ def characterize(job, width, length):
     if any(len(column) != len(steps) for column in columns):
         raise SpiceError(f"{name} has the wrong number of points")
     names = (*keys, "cdd")
-    if job in ("pair", "mirror", "sink"):
+    if job in ("pair", "mirror", "sink", "low_n", "low_p"):
         from mismatch import spread             # it needs this file, so not at the top
         names += ("match",)
         columns.append([(gm / s) ** 2 for gm, s in zip(
