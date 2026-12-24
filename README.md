@@ -21,7 +21,10 @@ can resize it to pass everywhere. The differential pair and the op-amp are also 
 random differences between their transistors, which shows how large their offset can get. Every page also shows how much noise the design adds, and
 which parts cause it.
 
-Version 0.9 covers four circuits: the common-source amplifier, the differential pair, the
+You can save a design and open it again, or export it with its transistor models and a one-page report, to run in ngspice
+without this app.
+
+Version 0.10 covers four circuits: the common-source amplifier, the differential pair, the
 two-stage op-amp and the Sallen-Key low-pass filter.
 
 ![The app designing a 1 MHz low-pass filter](docs/screenshot.png)
@@ -54,6 +57,7 @@ You need Python 3.8 or newer and [ngspice](https://ngspice.sourceforge.io/downlo
     python test_corners.py   checks the simulations in heat and cold
     python test_mismatch.py  checks the random differences between transistors
     python test_noise.py     checks the noise
+    python test_designs.py   checks saved designs, and runs exported circuits elsewhere
 
 Add `--help` to any of the calculators for its options.
 
@@ -71,6 +75,7 @@ Add `--help` to any of the calculators for its options.
 | `corners.py` | Checks a design in heat and cold, with fast and slow transistors |
 | `mismatch.py` | Checks a design with random differences between its transistors |
 | `noise.py` | Works out how much noise a design adds, and where it comes from |
+| `designs.py` | Saves designs, opens them again, and exports them |
 | `make_table.py` | Simulates transistors to make the tables the calculators read |
 | `app.py` | Opens the window and connects it to the tools |
 | `ui.html` | Everything you see in the window |
@@ -83,6 +88,7 @@ Add `--help` to any of the calculators for its options.
 | `docs/step-5-hot-cold-fast-slow.md` | Why designs need that check, with an example |
 | `docs/step-6-random-differences.md` | Why matching transistors differ, with an example |
 | `docs/step-7-noise.md` | How noise works, with an example |
+| `docs/step-8-export.md` | How to read and run an exported circuit |
 | `HANDOFF.md` | Where the project stands and how to continue it |
 | `CHANGELOG.md` | What changed in each version |
 | `packaging/build_windows.py` | Builds the installer |

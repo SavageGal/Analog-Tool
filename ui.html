@@ -85,6 +85,22 @@ td:first-child { font: inherit; white-space: normal; }
 .pick th:last-child, .pick td:last-child { padding-right: 10px; }
 .plain { margin-top: 12px; padding: 7px 12px; font: inherit; color: var(--green); background: none;
   border: 1px solid var(--green); border-radius: 4px; cursor: pointer; }
+.keep { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: -8px 0 22px; }
+.keep .plain { margin: 0; }
+.keep input { flex: 0 1 330px; min-width: 0; padding: 7px 10px; font: inherit; color: var(--ink); background: #fff;
+  border: 1px solid var(--line); border-radius: 4px; }
+.keep input:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
+.keep p { margin: 0; flex: 1 1 260px; overflow-wrap: anywhere; }
+dialog { width: min(640px, calc(100vw - 32px)); max-height: 80vh; padding: 22px 24px; color: var(--ink);
+  border: 1px solid var(--line); border-radius: 6px; }
+dialog::backdrop { background: rgb(24 36 29 / .35); }
+dialog ul { list-style: none; margin: 12px 0; padding: 0; }
+dialog li button { display: block; width: 100%; padding: 9px 8px; font: inherit; text-align: left; color: var(--ink);
+  background: none; border: 0; border-bottom: 1px solid var(--line); cursor: pointer; overflow-wrap: anywhere; }
+dialog li button:hover { background: var(--paper); }
+dialog li button:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+dialog li small { display: block; font-size: inherit; color: var(--soft); }
+dialog .legend { overflow-wrap: anywhere; }
 .plain:hover { background: var(--paper); }
 .plain:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
 .shares { margin-top: 18px; }
@@ -151,6 +167,21 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
     <button type="button" role="tab" id="tab-opamp" aria-controls="view-opamp" aria-selected="false" tabindex="-1">Size an op-amp</button>
     <button type="button" role="tab" id="tab-filter" aria-controls="view-filter" aria-selected="false" tabindex="-1">Design a filter</button>
   </nav>
+  <div class="keep">
+    <input id="keep-name" aria-label="Name of this design" maxlength="60" autocomplete="off" spellcheck="false">
+    <button type="button" class="plain" id="keep-save">Save</button>
+    <button type="button" class="plain" id="keep-export">Export for ngspice</button>
+    <button type="button" class="plain" id="keep-open">Saved designs</button>
+    <p id="keep-said" role="status"></p>
+  </div>
+  <dialog id="saved" aria-labelledby="saved-title">
+    <h2 id="saved-title">Saved designs</h2>
+    <p id="saved-none">Nothing saved yet. Name a design at the top of the page and choose Save.</p>
+    <ul id="saved-list"></ul>
+    <p class="legend" id="saved-where"></p>
+    <button type="button" class="plain" id="saved-folder">Show the folder</button>
+    <button type="button" class="plain" id="saved-close">Close</button>
+  </dialog>
 
   <div id="view-size" role="tabpanel" aria-labelledby="tab-size">
   <div class="problem" role="alert" hidden></div>
@@ -1139,7 +1170,7 @@ function showEverywhere(box, tool, d, wanted) {
 /* ---------- asking for a simulation ---------- */
 function page(id, address, fields, draw) {
   const view = $(id), box = view.querySelector(".problem");
-  let latest = 0, timer, extra = {}, again, chance, hiss;
+  let latest = 0, timer, extra = {}, again, chance, hiss, shown = null;
   const limit = view.querySelector("[data-optional]");
   if (CHECKS[address]) {
     view.querySelector(".try").insertAdjacentHTML("beforebegin", `<label class="check"><input type="checkbox">
@@ -1184,6 +1215,7 @@ function page(id, address, fields, draw) {
   async function run() {
     clearTimeout(timer);
     const mine = ++latest, asked = {};
+    shown = null;
     live(false); for (const e of [again, chance, hiss]) if (e) e.classList.add("stale");
     for (const [name, input] of Object.entries(fields)) {
       const text = $(input).value.trim().replace(",", ".");
@@ -1207,6 +1239,7 @@ function page(id, address, fields, draw) {
     if (d.error) return problem(d.error, d.details);
     const trouble = draw(d, { ...asked, ...d.aim });
     problem(trouble); live(!trouble);
+    if (!trouble) shown = d.number;
     if (trouble || !again) return;
     const check = async what => {              // null if it failed or a newer request is on its way
       try {
@@ -1245,7 +1278,15 @@ function page(id, address, fields, draw) {
   form.addEventListener("input", e => { extra = {}; clearTimeout(timer); timer = setTimeout(run, e.target.type === "checkbox" ? 0 : 350); });
   form.addEventListener("submit", e => { e.preventDefault(); run(); });
   view.querySelectorAll("[data-set]").forEach(b => b.addEventListener("click", () => set(b.dataset.set.split(","), b.dataset.offset)));
-  return { run, set, also(more) { extra = more; run(); } };
+  return { run, set, also(more) { extra = more; run(); }, address,
+    get shown() { return shown; },
+    values: () => Object.fromEntries(Object.entries(fields).map(([name, input]) => [name, $(input).value.trim()])),
+    restore(d) {
+      for (const [name, input] of Object.entries(fields)) $(input).value = d.targets[name];
+      if (limit) limit.value = d.offset || "";
+      if (again) view.querySelector(".check input").checked = d.everywhere;
+      extra = d.length ? { length: d.length } : {}; run();
+    } };
 }
 
 const sizing = page("view-size", "size", { gain: "t-gain", bandwidth: "t-bandwidth", load: "t-load" }, showSize);
@@ -1268,6 +1309,7 @@ const TABS = { size: [sizing, ...AMPLIFIER], hand: [byHand, ...AMPLIFIER],
   pair: [pairs, "Differential pair", "Amplifies the difference between two inputs. 1.8 V supply."],
   opamp: [opamps, "Two-stage op-amp", "A differential pair followed by a second amplifier. 1.8 V supply."],
   filter: [filters, "Low-pass filter", "Keeps slow signals and removes fast ones. 1.8 V supply."] };
+let now = "size", replacing = "";
 const names = Object.keys(TABS), seen = new Set(["size"]);
 function open(name) {
   for (const n of names) {
@@ -1280,6 +1322,7 @@ function open(name) {
   $("about").textContent = about;
   if (!seen.has(name)) tool.run();             // the first look at a tab starts it
   seen.add(name);
+  now = name; $("keep-name").value = ""; keepSay(""); suggest();
 }
 names.forEach((n, i) => {
   $("tab-" + n).addEventListener("click", () => open(n));
@@ -1296,6 +1339,56 @@ $("to-opamp").addEventListener("click", () => {
   seen.add("opamp"); open("opamp"); scrollTo(0, 0);
   opamps.set([filtered.opamp_gain, +(filtered.opamp_speed / 1e6).toPrecision(4), +(filtered.opamp_load * 1e12).toPrecision(4), 60, 15]);
 });
+/* ---------- save, reopen and export ---------- */
+function suggest() {
+  const v = TABS[now][0].values(), title = TABS[now][1];
+  $("keep-name").placeholder = title + { size: ` ${v.gain}x ${v.bandwidth} MHz`, hand: ` ${v.current} uA ${v.width} by ${v.length} um`,
+    pair: ` ${v.gain}x ${v.speed} MHz`, opamp: ` ${v.gain}x ${v.speed} MHz`, filter: ` ${v.cutoff} MHz Q ${v.q}` }[now];
+}
+function keepSay(text) { $("keep-said").textContent = text; replacing = ""; }
+async function send(path, body) {
+  try { return await (await fetch(path, body && { method: "POST", body: JSON.stringify(body) })).json(); }
+  catch { return { error: "The app has stopped. Close this window and open it again." }; }
+}
+async function keep(what) {
+  const tool = TABS[now][0], name = $("keep-name").value.trim() || $("keep-name").placeholder, key = what + name;
+  if (!tool.shown) return keepSay("There is no finished design to keep yet.");
+  const replace = replacing === key;
+  keepSay(what === "save" ? "Saving." : "Exporting. This can take a few seconds.");
+  const r = await send(what, { tool: tool.address, number: tool.shown, name, replace });
+  if (r.taken) {
+    keepSay(`“${name}” already exists. Choose ${what === "save" ? "Save" : "Export for ngspice"} again to replace it.`);
+    replacing = key;
+  } else keepSay(r.error || `${what === "save" ? "Saved" : "Exported"} to ${r.file}`);
+}
+$("keep-save").addEventListener("click", () => keep("save"));
+$("keep-export").addEventListener("click", () => keep("export"));
+$("keep-name").addEventListener("input", () => keepSay(""));
+$("keep-name").addEventListener("keydown", e => { if (e.key === "Enter") keep("save"); });
+document.querySelectorAll("form").forEach(f => f.addEventListener("input", suggest));
+document.querySelectorAll("[data-set]").forEach(b => b.addEventListener("click", suggest));
+$("keep-open").addEventListener("click", async () => {
+  const r = await send("saved");
+  if (r.error) return keepSay(r.error);
+  $("saved-none").hidden = r.designs.length > 0;
+  $("saved-where").textContent = `They are files in ${r.folder}`;
+  $("saved-list").replaceChildren(...r.designs.map(d => {
+    const item = document.createElement("li"), button = document.createElement("button"), more = document.createElement("small");
+    button.type = "button"; button.textContent = d.name;
+    more.textContent = [d.title, d.saved].filter(Boolean).join(", ");
+    button.append(more); item.append(button);
+    button.addEventListener("click", () => {
+      const name = names.find(n => TABS[n][0].address === d.tool);
+      $("saved").close(); seen.add(name); open(name); scrollTo(0, 0);
+      TABS[name][0].restore(d); suggest(); $("keep-name").value = d.name;
+    });
+    return item;
+  }));
+  $("saved").showModal();
+});
+$("saved-close").addEventListener("click", () => $("saved").close());
+$("saved-folder").addEventListener("click", async () => { const r = await send("folder", {}); if (r.error) { $("saved").close(); keepSay(r.error); } });
+suggest();
 new EventSource("alive");                      // tells the app this window is open
 sizing.run();
 </script>

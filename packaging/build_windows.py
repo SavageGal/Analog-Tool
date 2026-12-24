@@ -17,7 +17,7 @@ from pathlib import Path
 import py7zr
 import zstandard
 
-VERSION = "0.9.0"
+VERSION = "0.10.0"
 PYTHON = ("https://api.nuget.org/v3-flatcontainer/python/3.13.17/python.3.13.17.nupkg",
           "dce409744b088f94c6e37ba41f8100c384c27e029e843237364c602d30d475e5")
 NGSPICE = ("https://downloads.sourceforge.net/project/ngspice/ng-spice-rework/47/ngspice-47_64.7z",
@@ -30,7 +30,7 @@ OPENMP = ("https://conda.anaconda.org/conda-forge/win-64/llvm-openmp-23.1.7-ha52
 
 ROOT = Path(__file__).resolve().parent.parent
 APP_FILES = ["app.py", "amplifier.py", "sizing.py", "diffpair.py", "opamp.py", "filter.py",
-             "corners.py", "mismatch.py", "noise.py",
+             "corners.py", "mismatch.py", "noise.py", "designs.py",
              "make_table.py", "ui.html", "README.md",
              "LICENSE", "THIRD-PARTY-NOTICES.txt", "models", "docs"]
 # Parts of Python the app never uses

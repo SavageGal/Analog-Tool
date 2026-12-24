@@ -1,0 +1,335 @@
+"""Save designs, open them again, and export them.
+
+Designs go in a folder called "Analog Designs" in Documents, so they are still there after
+the app is updated or removed. Each is a small JSON file with the targets. The app finds
+the same design again from those.
+
+An export is a zip with everything needed to simulate the circuit without this app: the
+circuit file, the transistor models, their license, and a one-page report.
+"""
+
+import html
+import json
+import math
+import os
+import re
+import sys
+import time
+import zipfile
+from io import BytesIO
+from pathlib import Path
+
+import noise
+from amplifier import HERE, NFET, PFET
+
+TITLES = {"design": "One-transistor amplifier, sized by hand", "size": "One-transistor amplifier",
+          "pair": "Differential pair", "opamp": "Two-stage op-amp", "filter": "Low-pass filter"}
+# What each page asks for: its name in the file, its label and its unit
+TARGETS = {
+    "design": [("current", "Drain current", "uA"), ("width", "Transistor width", "um"),
+               ("length", "Transistor length", "um"), ("load", "Load capacitor", "pF")],
+    "size": [("gain", "Gain", "V/V"), ("bandwidth", "Bandwidth", "MHz"),
+             ("load", "Load capacitor", "pF")],
+    "pair": [("gain", "Gain", "V/V"), ("speed", "Speed, where the gain is 1", "MHz"),
+             ("load", "Load capacitor", "pF"), ("gmid", "gm/ID of the pair", "per volt")],
+    "opamp": [("gain", "Gain", "V/V"), ("speed", "Speed, where the gain is 1", "MHz"),
+              ("load", "Load capacitor", "pF"), ("margin", "Phase margin", "degrees"),
+              ("gmid", "gm/ID of the pair", "per volt")],
+    "filter": [("cutoff", "Cutoff", "MHz"), ("q", "Sharpness, Q", ""),
+               ("cap", "Smaller capacitor", "pF"), ("load", "Load capacitor", "pF"),
+               ("within", "Largest gain error", "%")]}
+MODELS = ["nfet_01v8.spice", f"{NFET}__tt.corner.spice", f"{NFET}__tt.pm3.spice",
+          "pfet_01v8_lvt.spice", f"{PFET}__tt.corner.spice", f"{PFET}__tt.pm3.spice",
+          "LICENSE-SKY130.txt"]
+
+
+class Problem(Exception):
+    """Something to tell the person, in words they can act on."""
+
+
+# ------------------------------------------------------------------ the folder
+
+def folder():
+    if os.environ.get("ANALOG_DESIGNS"):                # for the tests
+        return Path(os.environ["ANALOG_DESIGNS"])
+    return documents() / "Analog Designs"
+
+
+def documents():
+    """Ask Windows, because Documents may be in OneDrive or on another drive."""
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+        found = ctypes.create_unicode_buffer(wintypes.MAX_PATH)
+        personal, current = 5, 0
+        if ctypes.windll.shell32.SHGetFolderPathW(None, personal, None, current, found) == 0:
+            return Path(found.value)
+    return Path.home() / "Documents"
+
+
+def file_name(name):
+    """The name as a file name that Windows accepts."""
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', " ", str(name))
+    name = re.sub(r"\s+", " ", name)[:60].strip(" .")
+    if not name:
+        raise Problem("Give the design a name first.")
+    if re.fullmatch(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\..*)?", name):
+        raise Problem("Windows doesn't allow that name. Choose another.")
+    return name
+
+
+def write(path, data, replace):
+    """Write a whole file or nothing, and never replace one without being told to."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.exists() and not replace:
+            return False
+        part = path.with_name(path.name + ".part")
+        part.write_bytes(data)
+        part.replace(path)
+    except OSError as error:
+        raise Problem(f"Could not write {path}. {error.strerror or error}.")
+    return True
+
+
+# ------------------------------------------------------------- save and reopen
+
+def save(name, tool, asked, replace=False):
+    """`asked` is what the page sent. Returns the file, or None if the name is taken."""
+    path = folder() / f"{file_name(name)}.json"
+    keep = {key: asked[key] for key, _, _ in TARGETS[tool]}
+    text = json.dumps({"app": "Analog Design Tool", "tool": tool, "targets": keep,
+                       **{key: asked[key] for key in ("offset", "length", "everywhere")
+                          if asked.get(key) and key not in keep},
+                       "saved": time.strftime("%Y-%m-%d %H:%M")}, indent=2)
+    return path if write(path, text.encode(), replace) else None
+
+
+def saved():
+    """Every saved design that can be opened, newest first."""
+    found = []
+    for path in folder().glob("*.json"):
+        try:
+            d = json.loads(path.read_text(encoding="utf-8"))
+            targets = {key: number(d["targets"][key]) for key, _, _ in TARGETS[d["tool"]]}
+            more = {key: number(d[key]) for key in ("offset", "length") if key in d}
+            found.append((path.stat().st_mtime, {
+                "name": path.stem, "tool": d["tool"], "title": TITLES[d["tool"]],
+                "targets": targets, **more, "everywhere": d.get("everywhere") is True,
+                "saved": str(d.get("saved", ""))[:16]}))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue                                    # not one of ours
+    return [d for _, d in sorted(found, key=lambda x: x[0], reverse=True)]
+
+
+def number(value):
+    if isinstance(value, bool) or not math.isfinite(float(value)):
+        raise ValueError
+    return float(value)
+
+
+# ---------------------------------------------------------------------- export
+
+def export(name, tool, asked, d, sim, checks, replace=False):
+    """Write a zip with the circuit, its models and a report. Returns its path, or None."""
+    name = file_name(name)
+    path = folder() / f"{name}.zip"
+    data = BytesIO()
+    with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr(f"{name}/circuit.cir", circuit(name, tool, asked, d))
+        z.writestr(f"{name}/report.html", report(name, tool, asked, d, sim, checks))
+        z.writestr(f"{name}/README.txt", ABOUT)
+        for model in MODELS:
+            z.write(HERE / "models" / model, f"{name}/models/{model}")
+    return path if write(path, data.getvalue(), replace) else None
+
+
+ABOUT = """\
+circuit.cir   The circuit. Run it with ngspice, a free circuit simulator:
+                  ngspice circuit.cir
+              It prints the main results. After that you can type your own commands,
+              such as: plot vdb(out)
+report.html   The targets, results and sizes. Open it in a browser. You can print it from there.
+models/       The SKY130 transistor models that the circuit needs, with their license.
+              Keep this folder next to circuit.cir.
+
+ngspice: https://ngspice.sourceforge.io/download.html
+"""
+
+
+def circuit(name, tool, asked, d):
+    """The circuit as a file that ngspice can run in any folder."""
+    kind = "size" if tool == "design" else tool
+    lines = noise.circuit(kind, d, asked["load"] * 1e-12)[0].replace('"../models/', '"models/')
+    title = re.sub(r"[^\x20-\x7e]", "?", name)
+    start, measure = {
+        "size": (1e3, """meas ac gain find vm(out) at=1000
+let level = gain / sqrt(2)
+meas ac bandwidth when vm(out)=level fall=1"""),
+        "filter": (d.get("cutoff", 0) / 100, f"""meas ac gain find vm(out) at={d.get("cutoff", 0) / 100:.6g}
+let level = gain / sqrt(2)
+meas ac cutoff when vm(out)=level fall=1"""),
+    }.get(kind) or (max(d["speed"] / d["gain"] / 100, 1e-3), f"""\
+meas ac gain find vm(out) at={max(d["speed"] / d["gain"] / 100, 1e-3):.6g}
+meas ac speed when vm(out)=1 fall=1
+meas ac phase find vp(out) when vm(out)=1 fall=1
+let phase_margin = 180 + phase
+print phase_margin""")
+    note = ("* Lback and Cback hold the output at the right voltage without passing signals "
+            "back.\n* They let you see the gain with no feedback, and aren't part of the design.\n"
+            if kind == "opamp" else "")
+    return f"""* {title}: {TITLES[tool]}
+* Made by the Analog Design Tool, https://github.com/SavageGal/Analog-Tool
+* Sizes are in micrometres. The transistors are typical, at 27 degrees.
+{note}{lines}
+.control
+set units=degrees
+op
+print v(out)
+ac dec 100 {start:.6g} 10g
+{measure}
+.endc
+.end
+"""
+
+
+# ---------------------------------------------------------------------- report
+
+def unit(x, u):
+    """9000, "ohm"  ->  "9.00 kohm" """
+    if x is None or not math.isfinite(x):
+        return "none found"
+    for scale, prefix in ((1e9, "G"), (1e6, "M"), (1e3, "k"), (1, ""), (1e-3, "m"),
+                          (1e-6, "µ"), (1e-9, "n"), (1e-12, "p"), (1e-15, "f")):
+        if abs(x) >= scale * 0.9995:
+            break
+    return f"{digits(x / scale)} {prefix}{u}"
+
+
+def digits(x, n=3):
+    return f"{x:.{max(0, n - 1 - math.floor(math.log10(abs(x))))}f}" if x else "0"
+
+
+def results(tool, sim):
+    """(result, value)"""
+    gain = ("Voltage gain", f"{digits(sim['gain'])} V/V")
+    if tool in ("design", "size"):
+        return [gain, ("Bandwidth", unit(sim["bandwidth"], "Hz")),
+                ("Output voltage", unit(sim["vout"], "V")),
+                ("Current", unit(sim["current"], "A"))]
+    if tool == "filter":
+        return [("Where the gain falls to 71%", unit(sim["half_power"], "Hz")),
+                ("Largest gain error below that", f"{sim['error'] * 100:.2g} %"),
+                ("Overshoot after a step", f"{sim['overshoot'] * 100:.2g} %"),
+                ("Supply current", unit(sim["supply_current"], "A"))]
+    rows = [gain, ("Speed, where the gain is 1", unit(sim["speed"], "Hz")),
+            ("Phase margin", f"{sim['phase_margin']:.0f} degrees")]
+    if tool == "pair":
+        return rows + [("Tail current", unit(sim["tail_current"], "A"))]
+    return rows + [("Overshoot after a step", f"{sim['overshoot'] * 100:.2g} %"),
+                   ("Settles to within 1% in", unit(sim["settling"], "s")),
+                   ("Supply current", unit(sim["supply_current"], "A"))]
+
+
+def parts(tool, d):
+    """(names in the circuit file, what it is, value)"""
+    def size(t, length):
+        many = f"{t['copies']} × " if t["copies"] > 1 else ""
+        return f"{many}{digits(t['each'])} / {length:g} µm"
+
+    if tool in ("design", "size"):
+        return [("M1", "NMOS", size(d, d["length"])), ("RD", "Resistor", unit(d["rd"], "Ω")),
+                ("Vin", "Gate voltage", unit(d["vgs"], "V"))]
+    if tool == "filter":
+        return [("R1, R2", "Resistors", unit(d["r"], "Ω")), ("C1", "Capacitor", unit(d["c1"], "F")),
+                ("C2", "Capacitor, less the op-amp's input", unit(d["c2"] - d["input_c"], "F")),
+                *parts("opamp", d["opamp"])]
+    rows = [("M1, M2", "Pair, NMOS", size(d["pair"], d["length"])),
+            ("M3, M4", "Mirror, low-threshold PMOS", size(d["mirror"], d["mirror"]["length"]))]
+    tail = size(d["tail"], noise.TAIL_LENGTH)
+    if tool == "pair":
+        return rows + [("M5, M6", "Tail and its reference, NMOS", tail),
+                       ("Iref", "Reference current", unit(d["tail_current"], "A"))]
+    return rows + [("M5, M8", "Tail and its reference, NMOS", tail),
+                   ("M6", "Driver, low-threshold PMOS", size(d["driver"], d["driver"]["length"])),
+                   ("M7", "Current source, NMOS", size(d["source"], noise.TAIL_LENGTH)),
+                   ("CC", "Compensation capacitor", unit(d["cap"], "F")),
+                   ("RZ", "Series resistor", unit(d["resistor"], "Ω")),
+                   ("Iref", "Reference current", unit(d["tail_current"], "A"))]
+
+
+WHERE = "−40 to 125 °C, fast and slow transistors"
+
+
+def more_results(checks):
+    """What the other checks on the page found."""
+    rows, everywhere = [], checks.get("everywhere", {}).get("rows", [])
+    for key, label in (("gain", "Lowest gain"), ("bandwidth", "Lowest bandwidth"),
+                       ("speed", "Lowest speed"), ("phase_margin", "Smallest phase margin")):
+        if not any(key in r and "error" not in r for r in everywhere):
+            continue
+        values = [r.get(key) for r in everywhere]
+        if all(v is not None and math.isfinite(v) for v in values):
+            low = min(values)
+            value = (f"{digits(low)} V/V" if key == "gain" else f"{low:.0f} degrees"
+                     if key == "phase_margin" else unit(low, "Hz"))
+        else:
+            value = "Fails in some conditions"
+        rows.append((f"{label}, {WHERE}", value))
+    errors = [r["error"] for r in everywhere if "error" in r]
+    if errors:
+        rows.append((f"Largest gain error, {WHERE}", f"{max(errors) * 100:.2g} %"))
+    if "mismatch" in checks:
+        rows.append(("Offset that 997 of 1,000 circuits stay within",
+                     "±" + unit(3 * checks["mismatch"]["spread"], "V")))
+    if "noise" in checks:
+        found = checks["noise"]
+        rows.append((f"Noise, {unit(found['band'][0], 'Hz')} to {unit(found['band'][1], 'Hz')}",
+                     unit(found["total"], "V")))
+    return rows
+
+
+STYLE = """body{font:15px/1.45 "Segoe UI",system-ui,sans-serif;color:#18241d;max-width:720px;margin:32px auto;padding:0 20px}
+h1{font-size:24px;margin:0}h2{font-size:17px;margin:26px 0 6px}p{margin:4px 0;color:#56635b}
+table{border-collapse:collapse;width:100%}td,th{padding:6px 0;border-bottom:1px solid #d9dfda;text-align:left}
+td:last-child,th:last-child{text-align:right}th{font-weight:400;color:#56635b}
+@media print{body{margin:0 auto;font-size:13px}td,th{padding:4px 0}}"""
+
+
+def report(name, tool, asked, d, sim, checks):
+    def table(head, rows):
+        def line(cells, kind):
+            return "<tr>" + "".join(f"<{kind}>{html.escape(str(c))}</{kind}>"
+                                    for c in cells) + "</tr>"
+        return ("<table><thead>" + line(head, "th") + "</thead><tbody>"
+                + "".join(line(row, "td") for row in rows) + "</tbody></table>")
+
+    wanted = [(label, f"{asked[key]:g} {u}".strip()) for key, label, u in TARGETS[tool]]
+    if asked.get("offset"):
+        wanted.append(("Largest offset", f"{asked['offset']:g} mV"))
+    if asked.get("everywhere"):
+        wanted.append(("Reach the targets everywhere", "Yes"))
+    others = more_results(checks)
+    return f"""<!DOCTYPE html>
+<html lang="en"><meta charset="utf-8"><title>{html.escape(name)}</title><style>{STYLE}</style>
+<h1>{html.escape(name)}</h1>
+<p>{TITLES[tool]}, SKY130 process, 1.8 V supply. {time.strftime("%Y-%m-%d")}</p>
+<h2>{"What was entered" if tool == "design" else "Targets"}</h2>{table(("", "Value"), wanted)}
+<h2>Simulated results</h2><p>Typical transistors at 27 °C.</p>
+{table(("Result", "Value"), results(tool, sim))}
+{"<h2>Further checks</h2>" + table(("Check", "Value"), others) if others else ""}
+<h2>Parts</h2><p>Transistors are shown as width / length. The names match circuit.cir.</p>
+{table(("Name", "What it is", "Value"), parts(tool, d))}
+<p style="margin-top:20px">Made by the Analog Design Tool. This is a learning tool, and it doesn't count the
+capacitance of the wiring. Check a design with full process data before building anything.</p></html>
+"""
+
+
+def show_folder():
+    """Open the folder in File Explorer."""
+    folder().mkdir(parents=True, exist_ok=True)
+    if os.name == "nt":
+        os.startfile(folder())
+    else:
+        import subprocess
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(folder())])

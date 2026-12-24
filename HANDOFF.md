@@ -1,15 +1,14 @@
 # Handoff
 
-Updated for version 0.9.0, 24 December 2026. Update this file with every build.
+Updated for version 0.10.0, 24 December 2026. Update this file with every build.
 
 ## Where things stand
 
 - **Goal:** an efficient Windows app for learning and doing analog circuit design,
   which anyone can download.
-- **Latest build:** 0.9.0 shows the noise of every design, and which parts cause it. Since 0.4.0, GitHub tests each version on
+- **Latest build:** 0.10.0 saves designs, opens them again and exports them for ngspice. Since 0.4.0, GitHub tests each version on
   real Windows and publishes it by itself.
-- **Next:** add what other tools offer and this one lacks, in this order: saving, reopening
-  and exporting designs; transistor charts; changing a size to see what happens; variation
+- **Next:** add what other tools offer and this one lacks, in this order: transistor charts; changing a size to see what happens; variation
   in the supply, resistors and capacitors; more filters; more circuits.
 
 | Step | What | State |
@@ -24,7 +23,8 @@ Updated for version 0.9.0, 24 December 2026. Update this file with every build.
 | 5b | A mirror that keeps the gain in heat | Done, 0.7.0 |
 | 6 | Random differences between transistors, and a target for the offset | Done, 0.8.0 |
 | 7 | Noise | Done, 0.9.0 |
-| 8 | Save, reopen and export designs | Next |
+| 8 | Save, reopen and export designs | Done, 0.10.0 |
+| 9 | Transistor charts | Next |
 
 ## How it works
 
@@ -80,6 +80,12 @@ the top of the design's range. For the filter, that is 100 times the cutoff, at 
 simulates each transistor alone for its own thermal and flicker noise, then combines them with the
 textbook formulas. There is no noise target yet. It would need noise columns in the tables.
 
+`designs.py` keeps saved designs in Documents, in "Analog Designs". The app's own folder is no good for
+that, because installing and uninstalling both empty it. A saved design holds only what the user entered, and the
+app sizes it again when it is opened. So a later version of the app may give slightly different sizes. An export does keep the exact sizes, in
+`circuit.cir` and `report.html`. Its circuit comes from the same function that the noise check uses. An export first runs any checks
+the page hasn't finished, so its report is complete.
+
 The app itself uses only Python's standard library. Keep it that way if you can,
 because every added package has to be bundled into the installer.
 
@@ -100,7 +106,7 @@ version back, don't push the new `VERSION` yet.
 ## Testing
 
 Run `test_sizing.py`, `test_diffpair.py`, `test_opamp.py`, `test_filter.py`,
-`test_corners.py`, `test_mismatch.py` and `test_noise.py` first. The first four size 20 to 25
+`test_corners.py`, `test_mismatch.py`, `test_noise.py` and `test_designs.py` first. The first four size 20 to 25
 random targets and simulate every one.
 
 Then install the build. On the sizing page, the first design should be 9.45 um by
@@ -108,7 +114,7 @@ Then install the build. On the sizing page, the first design should be 9.45 um b
 8.51 simulated. On the differential pair page, the first design should have a pair of
 1.31 um by 0.35 um, a mirror of 5.38 um by 3 um and a simulated gain of about 59.4. Nearly all copies should have an offset within 32 mV, and the noise should add up to about 296 uV. On the op-amp page, it should have a driver of 15.0 um by
 0.7 um, a gain of about 1180 and a phase margin of about 65 degrees. On the filter page, it should have two
-resistors of 113 kohm and a simulated error of about 3.4%. Then try the other buttons, an impossible width such as 200, and
+resistors of 113 kohm and a simulated error of about 3.4%. Save a design, open it again, and export it. Then try the other buttons, an impossible width such as 200, and
 closing the window (`pythonw.exe` should be gone from Task Manager after a few
 seconds).
 

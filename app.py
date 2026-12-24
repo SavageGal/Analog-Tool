@@ -25,6 +25,7 @@ from pathlib import Path
 
 import amplifier
 import corners
+import designs
 import diffpair
 import filter as lowpass
 import mismatch
@@ -64,6 +65,20 @@ def clean(value):
     return value
 
 
+CHECKS = {"mismatch": lambda tool, last: mismatch.check(tool, last["design"], last["sim"]["vout"]),
+          "noise": lambda tool, last: noise.check(tool, last["design"], last["asked"]["load"]),
+          "everywhere": lambda tool, last: {
+              "rows": corners.sweep(tool, last["design"], last["asked"]["load"])}}
+
+
+def check(tool, last, kind):
+    """Check a design in one more way, unless that has been done already."""
+    with one_sweep:
+        if kind not in last["checks"]:
+            last["checks"][kind] = CHECKS[kind](tool, last)
+        return last["checks"][kind]
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):       # there is no console to log to
         pass
@@ -79,6 +94,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == f"/{TOKEN}/":
             self.send(200, (HERE / "ui.html").read_bytes(), "text/html")
+        elif self.path == f"/{TOKEN}/saved":
+            self.reply({"designs": designs.saved(), "folder": str(designs.folder())})
         elif self.path == f"/{TOKEN}/alive":
             self.stay_alive()
         else:
@@ -100,33 +117,62 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             Windows.change(-1)
 
-    def check(self, run):
+    def check(self, kind):
         """Check the design that this page showed last in more ways."""
         try:
             size = min(int(self.headers.get("Content-Length", 0)), 10_000)
             asked = json.loads(self.rfile.read(size))
-            number, design, load, rest = latest[asked["tool"]]
-            if number != asked["number"]:
+            last = latest[asked["tool"]]
+            if last["number"] != asked["number"]:
                 raise KeyError
         except (ValueError, KeyError, TypeError):
             return self.reply({"error": "That design has been replaced."})
         try:
-            with one_sweep:
-                self.reply(run(asked["tool"], design, load, rest))
+            self.reply(check(asked["tool"], last, kind))
         except Exception:
             self.reply({"error": "The simulator could not check this design.",
                         "details": traceback.format_exc()})
 
+    def keep(self):
+        """Save or export the design that a page is showing."""
+        try:
+            size = min(int(self.headers.get("Content-Length", 0)), 10_000)
+            asked = json.loads(self.rfile.read(size))
+            last = latest[asked["tool"]]
+            if last["number"] != asked["number"]:
+                raise KeyError
+            name, replace = asked["name"], asked.get("replace") is True
+        except (ValueError, KeyError, TypeError):
+            return self.reply({"error": "Wait until the results are in, then try again."})
+        try:
+            if self.path.endswith("/save"):
+                path = designs.save(name, asked["tool"], last["asked"], replace)
+            else:
+                for kind in CHECKS:                 # the report needs all that apply
+                    if (asked["tool"] in corners.TARGETS
+                            and (kind != "mismatch" or asked["tool"] in mismatch.CIRCUITS)):
+                        check(asked["tool"], last, kind)
+                path = designs.export(name, asked["tool"], last["asked"], last["design"],
+                                      last["sim"], last["checks"], replace)
+        except designs.Problem as problem:
+            return self.reply({"error": str(problem)})
+        except Exception:
+            return self.reply({"error": "The simulator could not finish checking this design.",
+                               "details": traceback.format_exc()})
+        self.reply({"file": str(path)} if path else {"taken": True})
+
     def do_POST(self):
-        if self.path == f"/{TOKEN}/everywhere":
-            return self.check(lambda tool, design, load, rest:
-                              {"rows": corners.sweep(tool, design, load)})
-        if self.path == f"/{TOKEN}/mismatch":
-            return self.check(lambda tool, design, load, rest:
-                              mismatch.check(tool, design, rest))
-        if self.path == f"/{TOKEN}/noise":
-            return self.check(lambda tool, design, load, rest:
-                              noise.check(tool, design, load))
+        if self.path in (f"/{TOKEN}/save", f"/{TOKEN}/export"):
+            return self.keep()
+        if self.path == f"/{TOKEN}/folder":
+            try:
+                designs.show_folder()
+            except OSError:
+                return self.reply({"error": f"Could not open {designs.folder()}."})
+            return self.reply({})
+        for kind in CHECKS:
+            if self.path == f"/{TOKEN}/{kind}":
+                return self.check(kind)
         jobs = {f"/{TOKEN}/design": (("current", "width", "length", "load"),
                                      amplifier.check_limits, amplifier.run_design),
                 f"/{TOKEN}/size": (("gain", "bandwidth", "load"),
@@ -166,11 +212,17 @@ class Handler(BaseHTTPRequestHandler):
                             tool, run, check, dict(zip(names, values)), extra)
                 else:
                     result = run(*values, **extra)
-                if result.get("chosen"):
-                    number = secrets.token_hex(4)
-                    latest[tool] = (number, result["chosen"], values[names.index("load")],
-                                    result["sim"].get("vout"))
-                    result["number"] = number
+                if tool == "design" or result.get("chosen"):
+                    result["number"] = secrets.token_hex(4)
+                    latest[tool] = {
+                        "number": result["number"], "sim": result["sim"],
+                        "checks": {"everywhere": {"rows": result["rows"]}}
+                        if "rows" in result else {},
+                        "asked": {**dict(zip(names, values)), **extra,
+                                  "everywhere": asked.get("everywhere") is True},
+                        "design": result.get("chosen") or {
+                            "rd": result["hand"]["rd"], "vgs": result["hand"]["vgs"],
+                            "each": values[1], "copies": 1, "length": values[2]}}
         except amplifier.SpiceError as error:
             return self.reply({"error": "The simulator could not run this design.",
                                "details": str(error)})

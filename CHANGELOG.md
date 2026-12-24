@@ -1,5 +1,13 @@
 # Changes
 
+## 0.10.0
+
+- Save a design and open it again later. Designs are small files in Documents, in a folder
+  called Analog Designs, so updating or removing the app leaves them alone.
+- Export a design as a zip that runs in ngspice without this app. It holds the circuit, the
+  transistor models and a one-page report of the targets, results and sizes.
+- New guide on reading and running an exported circuit.
+
 ## 0.9.0
 
 - Every sized design now shows its noise: how strong it is at each frequency, what it adds up to,
