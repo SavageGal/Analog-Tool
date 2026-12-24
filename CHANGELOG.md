@@ -1,5 +1,12 @@
 # Changes
 
+## 0.7.0
+
+- The differential pair now keeps its gain when it is hot. The app picks the length and voltage
+  of the mirror, its weak point, to hold as much gain as possible at 125 degrees.
+- Op-amps that must reach their targets everywhere need much less power than before.
+- The op-amp calculator tries more kinds of design, and allows for the delay of the pair itself.
+
 ## 0.6.0
 
 - Every design is now checked at -40, 27 and 125 degrees, with fast and slow transistors.

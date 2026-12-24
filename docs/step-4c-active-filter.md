@@ -52,7 +52,7 @@ faster op-amp than the accuracy alone asks for.
 
 1. Choose **More accurate**. How much more current does the op-amp take? What happens to the
    gain at 10 times the cutoff?
-2. Choose **Sharper corner**. The op-amp now has to be about 69 times faster than the cutoff.
+2. Choose **Sharper corner**. The op-amp now has to be about 58 times faster than the cutoff.
    Look at step 1 on the page: which capacitor made its job harder?
 3. Change the smaller capacitor from 1 pF to 0.2 pF. What happens to the power and the
    resistors? Resistors that large take a lot of space on a chip and add noise.

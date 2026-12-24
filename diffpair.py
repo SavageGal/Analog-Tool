@@ -20,12 +20,14 @@ import sys
 
 from amplifier import (MODEL, NFET, PFET, PMODEL, VDD, SpiceError, corner,
                        run_spice)
-from make_table import PAIR_DRAIN, VCM
-from sizing import MAX_WIDTH, split, table, transistor
+from make_table import VCM
+from sizing import MAX_WIDTH, between_widths, split, table
 
-MIRROR_LEAD = 2                 # the mirror must be at least this much faster than the
-                                # target, or it wastes current and turns the phase
-MIRROR_VSG = VDD - PAIR_DRAIN   # leaves the pair's drains where its table was made
+LEAD = 2                        # the pair and mirror must be this much faster than the
+                                # target, or that wastes current and turns the phase
+MIRROR_VSGS = (0.6, 0.7, 0.8)   # V; more keeps the mirror working when it is hot, and less
+                                # leaves the pair more room
+HOT_MARGIN = 1.1                # hot gain to aim for: the tables miss a little of the loss
 TAIL_LENGTH = 1                 # um
 TAIL_GMID = 13                  # low enough to be a good current source, high enough
                                 # to work with only about 0.3 V across it
@@ -36,39 +38,52 @@ MARGIN = 1.07                   # aim 7% high: the tail runs a little under its
 # -------------------------------------------------------- reading the tables
 
 def operating_point(job, length_index, width, key, value):
-    """One transistor's numbers where `key` ("id", "gmid" or "vgs") equals `value`."""
+    """One transistor's numbers where `key` ("id", "gmid" or "vgs") equals `value`.
+
+    The calculators call this thousands of times, so it reads only the columns it needs.
+    sizing.transistor() explains how it reads between widths.
+    """
     copies, each = split(width)
-    data = transistor(length_index, each, job)
-    vgs = table(job)["vgs"]
-    if key == "id":
-        scale = [math.log(copies * i) for i in data["id"]]
-        value = math.log(value)
-    elif key == "gmid":
-        scale = [-gm / i for gm, i in zip(data["gm"], data["id"])]
+    t = table(job)
+    vgs, (narrow, wide, a, b) = t["vgs"], between_widths(job, length_index, each)
+
+    def column(k, n):
+        return copies * (narrow[k][n] * a + wide[k][n] * b)
+
+    def scale(n):                                   # grows with the gate voltage
+        if key == "vgs":
+            return vgs[n]
+        return column("id", n) if key == "id" else -column("gm", n) / column("id", n)
+
+    if key == "gmid":
         value = -value
-    else:
-        scale = vgs
-    for n in range(len(vgs) - 1, 0, -1):            # from strong drive downwards
-        if scale[n - 1] <= value <= scale[n]:
-            x = (value - scale[n - 1]) / (scale[n] - scale[n - 1])
-            break
-    else:
+    low, high = 0, len(vgs) - 1
+    if not scale(low) <= value <= scale(high):
         return None
-    point = {k: copies * column[n - 1] * (column[n] / column[n - 1]) ** x
-             for k, column in data.items()}
-    point.update(vgs=vgs[n - 1] + x * (vgs[n] - vgs[n - 1]), gmid=point["gm"] / point["id"],
+    while high - low > 1:
+        middle = (low + high) // 2
+        low, high = (middle, high) if scale(middle) <= value else (low, middle)
+    s0, s1 = scale(low), scale(high)
+    x = (math.log(value / s0) / math.log(s1 / s0) if key == "id"
+         else (value - s0) / (s1 - s0))
+    point = {}
+    for k in narrow:
+        c0 = column(k, low)
+        point[k] = c0 * (column(k, high) / c0) ** x
+    point.update(vgs=vgs[low] + x * (vgs[high] - vgs[low]), gmid=point["gm"] / point["id"],
                  width=width, copies=copies, each=each)
     return point
 
 
-def fit_width(job, length_index, current, key, value):
+def fit_width(job, length_index, current, key, value, start=None):
     """The transistor that carries `current` with `key` at `value`.
 
     Current per um changes slowly with width, so a few corrections are enough. If that
     needs less than the narrowest transistor, use the narrowest one at this current.
+    `start` is the answer to a similar question, which saves time.
     """
     narrowest = table(job)["widths"][0]
-    width = 5.0
+    width = start["width"] if start else 5.0
     for _ in range(12):
         point = operating_point(job, length_index, width, key, value)
         if point is None:
@@ -92,12 +107,17 @@ def round_up(job, length_index, point, current):
 
 # ------------------------------------------------------------ the calculator
 
-def evaluate(length_index, gmid, speed, load_c):
-    """The full design at this length, or None if it can't be that fast."""
+def evaluate(length_index, gmid, speed, load_c, mirror_index, vsg, start=None):
+    """The full design with these lengths and this mirror voltage, or None if it can't
+    be that fast. `start` is a similar design, which saves time."""
     current = 2 * math.pi * speed * load_c / gmid       # each side, before parasitics
+    pair = mirror = tail = None
+    if start:
+        current, pair, mirror = start["current"], start["pair"], start["mirror"]
+        tail = start["tail"]
     for _ in range(60):
-        pair = fit_width("pair", length_index, current, "gmid", gmid)
-        mirror = fit_width("mirror", length_index, current, "vgs", MIRROR_VSG)
+        pair = fit_width("pair", length_index, current, "gmid", gmid, pair)
+        mirror = fit_width("mirror", mirror_index, current, "vgs", vsg, mirror)
         if not pair or not mirror:
             return None
         added = pair["cdd"] + mirror["cdd"]
@@ -113,34 +133,56 @@ def evaluate(length_index, gmid, speed, load_c):
         current = needed
     else:
         return None
-    if x > 1 / MIRROR_LEAD:
+    # Half the signal also goes through the pair's sources, which have the same problem
+    pair_speed = pair["gm"] / (2 * math.pi * pair["cgg"])
+    if speed > min(mirror_speed, pair_speed) / LEAD:
         return None
     tail_index = table()["lengths"].index(TAIL_LENGTH)
-    tail = fit_width("nfet", tail_index, 2 * current, "gmid", TAIL_GMID)
+    tail = fit_width("nfet", tail_index, 2 * current, "gmid", TAIL_GMID, tail)
     if not tail:
         return None
     pair = round_up("pair", length_index, pair, current)
-    mirror = round_up("mirror", length_index, mirror, current)
+    mirror = round_up("mirror", mirror_index, mirror, current)
     tail = round_up("nfet", tail_index, tail, 2 * current)
     length = table("pair")["lengths"][length_index]
+    mirror["length"] = table("mirror")["lengths"][mirror_index]
     conductance = pair["gds"] + mirror["gds"]
     return {"length": length, "pair": pair, "mirror": mirror, "tail": tail,
             "current": current, "tail_current": 2 * current,
             "gm": pair["gm"], "gmid": pair["gmid"], "added": added,
             "rout": 1 / conductance, "gain": pair["gm"] / conductance,
-            "speed": speed, "mirror_speed": mirror_speed, "loss": loss,
+            "hot_gain": hot_gain(length_index, mirror_index, pair, mirror, current),
+            "speed": speed, "mirror_speed": mirror_speed,
+            "pair_speed": pair_speed, "loss": loss,
             "tail_voltage": VCM - pair["vgs"],
-            "area": 2 * length * (pair["width"] + mirror["width"])
+            "area": 2 * length * pair["width"] + 2 * mirror["length"] * mirror["width"]
             + 2 * TAIL_LENGTH * tail["width"]}
 
 
+def hot_gain(length_index, mirror_index, pair, mirror, current):
+    """The gain in the worst case: 125 degrees, slow NMOS and fast PMOS. 0 if too hot."""
+    pair = operating_point("pair_hot", length_index, pair["width"], "id", current)
+    mirror = operating_point("mirror_hot", mirror_index, mirror["width"], "id", current)
+    return pair["gm"] / (pair["gds"] + mirror["gds"]) if pair and mirror else 0.0
+
+
+def best_mirror(length_index, gmid, speed, load_c, gain):
+    """Try every mirror that reaches the gain, and keep the one that holds the most when
+    it is hot. If none reaches it, returns the one with the most gain."""
+    designs = [evaluate(length_index, gmid, speed, load_c, n, vsg)
+               for n in range(len(table("mirror")["lengths"])) for vsg in MIRROR_VSGS]
+    return max((d for d in designs if d), default=None,
+               key=lambda d: (d["gain"] >= gain, d["hot_gain" if d["gain"] >= gain else "gain"]))
+
+
 def size(gain, speed, load_c, gmid):
-    """Every length that can do the job, smallest gate area first."""
-    fast = [evaluate(n, gmid, speed * MARGIN, load_c)
+    """Every length that can do the job. First come those that keep the gain when they
+    are hot, and among them the one with the smallest gate area."""
+    fast = [best_mirror(n, gmid, speed * MARGIN, load_c, gain * MARGIN)
             for n in range(len(table("pair")["lengths"]))]
     fast = [d for d in fast if d]
     return sorted((d for d in fast if d["gain"] >= gain * MARGIN),
-                  key=lambda d: d["area"]), fast
+                  key=lambda d: (d["hot_gain"] < gain * HOT_MARGIN, d["area"])), fast
 
 
 # ------------------------------------------------------------- the simulation
@@ -166,15 +208,15 @@ E1 plus common diff 0 0.5
 E2 minus common diff 0 -0.5
 {fet("m1", "left plus tail 0", NFET, pair, length)}
 {fet("m2", "out minus tail 0", NFET, pair, length)}
-{fet("m3", "left left vdd vdd", PFET, mirror, length)}
-{fet("m4", "out left vdd vdd", PFET, mirror, length)}
+{fet("m3", "left left vdd vdd", PFET, mirror, mirror["length"])}
+{fet("m4", "out left vdd vdd", PFET, mirror, mirror["length"])}
 {fet("m5", "tail ref 0 0", NFET, tail, TAIL_LENGTH)}
 {fet("m6", "ref ref 0 0", NFET, tail, TAIL_LENGTH)}
 Iref vdd ref {d["tail_current"]:.6g}
 CL out 0 {load_c:.6g}
 * For the sweep only, Rhold drops to 1 ohm and holds the output still. Left open, the
 * output would hit its limits and hide how the pair shares the current.
-Vhold hold 0 {PAIR_DRAIN}
+Vhold hold 0 {VDD - mirror["vgs"]:.4g}
 Rhold out hold 1e15
 .control
 set wr_singlescale
@@ -276,13 +318,15 @@ def main():
         if result["best_gain"] is None:
             sys.exit("No size is that fast. Lower the speed, the load or gm/ID.")
         sys.exit(f"No length reaches that gain. The most is about {result['best_gain']:.0f}.")
-    print("Sizes that work, smallest first")
-    print(f"  {'L (um)':>7}{'Pair W':>9}{'Mirror W':>10}{'Tail W':>9}{'Tail (uA)':>11}{'Gain':>7}")
+    print("Sizes in um that work. The ones that keep their gain when hot come first.")
+    print(f"  {'Pair L':>7}{'Pair W':>9}{'Mirror L':>10}{'Mirror W':>10}{'Tail W':>9}"
+          f"{'Tail (uA)':>11}{'Gain':>7}")
     for d in result["designs"]:
-        print(f"  {d['length']:7}{d['pair']['width']:9.2f}{d['mirror']['width']:10.2f}"
-              f"{d['tail']['width']:9.2f}{d['tail_current'] * 1e6:11.3g}{d['gain']:7.1f}")
+        print(f"  {d['length']:7}{d['pair']['width']:9.2f}{d['mirror']['length']:10}"
+              f"{d['mirror']['width']:10.2f}{d['tail']['width']:9.2f}"
+              f"{d['tail_current'] * 1e6:11.3g}{d['gain']:7.1f}")
     sim = result["sim"]
-    print(f"\nSimulated with L = {result['chosen']['length']} um")
+    print(f"\nSimulated with a pair of L = {result['chosen']['length']} um")
     print(f"  Gain:         asked {a.gain:.3g}, simulated {sim['gain']:.3g}")
     print(f"  Speed:        asked {a.speed:.3g} MHz, simulated {sim['speed'] / 1e6:.3g} MHz")
     print(f"  Phase margin: {sim['phase_margin']:.0f} degrees")

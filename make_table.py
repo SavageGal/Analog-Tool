@@ -1,6 +1,7 @@
 """Simulate transistors at many sizes and bias points, and save tables.
 
     python make_table.py        writes models/*_table.json (about a minute)
+    python make_table.py mirror pair     only these tables
 
 You only need to run this if you change the transistor models or the voltages below.
 The app comes with the finished tables.
@@ -9,6 +10,9 @@ Each table holds one transistor doing one job, with the voltages it has in that 
     nfet    the amplifier's NMOS: source at ground, drain at 0.9 V
     pair    an NMOS of the differential pair: gate and drain fixed, source moves
     mirror  a PMOS of the current mirror: gate tied to drain
+    driver  a PMOS in the op-amp's second stage: drain at the op-amp's output
+A name that ends in _hot is for the conditions where most gain is lost: 125 degrees, with
+slow NMOS and fast PMOS transistors.
 
 For every length, width and gate-source voltage (always written as a positive number)
 a table stores:
@@ -16,18 +20,20 @@ a table stores:
     gm    how much the current changes with gate voltage, S
     gds   how much the current changes with drain voltage, S
     cdd   capacitance the transistor itself adds at the drain, F
-    cgg   capacitance of its gate, F (mirror only)
+    cgg   capacitance of its gate, F (pair and mirror only)
 """
 
 import json
 import math
 import os
+import sys
 from concurrent.futures import ThreadPoolExecutor
 
-from amplifier import (HERE, MODEL, NFET, PFET, PMODEL, VDD, SpiceError, run_spice)
+from amplifier import (HERE, MODEL, NFET, PFET, PMODEL, VDD, SpiceError, conditions,
+                       run_spice)
 
 VCM = 1.1               # voltage on both inputs of the differential pair
-PAIR_DRAIN = 1.2        # close to what the mirror leaves at the pair's drains
+PAIR_DRAIN = 1.05       # close to what the mirror leaves at the pair's drains
 FREQ = 1e6              # for measuring cdd
 
 # Widths are closer together where a model changes from one parameter set to the next.
@@ -45,11 +51,17 @@ JOBS = {
     "mirror": (PMODEL, PFET, PFET_WIDTHS, PAIR_LENGTHS,
                (0.2, 1.2), lambda v: (VDD - v, VDD - v, VDD)),
 }
+# Hot transistors need less gate voltage, so these tables start lower
+JOBS["pair_hot"] = JOBS["pair"][:4] + ((0.2, 1.1), JOBS["pair"][5])
+JOBS["mirror_hot"] = JOBS["mirror"][:4] + ((0.05, 1.2), JOBS["mirror"][5])
+JOBS["driver_hot"] = JOBS["mirror"][:4] + ((0.05, 1.2), lambda v: (VCM, VDD - v, VDD))
+HOT = ("fs", 125)               # see corners.py
 STEP = 0.025
 
 
 def characterize(job, width, length):
     """One copy of the transistor per gate-source voltage, all in a single run."""
+    conditions.set(HOT if job.endswith("_hot") else None)
     model, device, _, _, (start, stop), voltages = JOBS[job]
     steps = [round(start + n * STEP, 4) for n in range(round((stop - start) / STEP) + 1)]
     body = VDD if device == PFET else 0
@@ -59,7 +71,7 @@ def characterize(job, width, length):
         copies.append(f"Vd{n} d{n} 0 dc {drain:.5g} ac 1\nVg{n} g{n} 0 {gate:.5g}\n"
                       f"Vs{n} s{n} 0 {source:.5g}\n"
                       f"X{n} d{n} g{n} s{n} body {device} w={width} l={length}")
-    keys = ("id", "gm", "gds") + (("cgg",) if job == "mirror" else ())
+    keys = ("id", "gm", "gds") + (("cgg",) if job in ("pair", "mirror") else ())
     inside = [[f"@m.x{n}.m{device}[{key}]" for n in range(len(steps))] for key in keys]
     name = f"table_{job}_{width}_{length}"
     netlist = "\n".join([
@@ -92,8 +104,9 @@ def make(job, pool):
 
 
 def main():
+    jobs = sys.argv[1:] or JOBS
     with ThreadPoolExecutor(os.cpu_count()) as pool:
-        for job in JOBS:
+        for job in jobs:
             make(job, pool)
 
 

@@ -22,8 +22,9 @@ Under every design, a table shows the results in each combination. Results that 
 target have a red cross. No part is changed: it is the same design in different conditions.
 
 Tick **Reach the targets everywhere**, and the app designs it again until the worst
-combination passes too. It aims higher than you asked and tries longer transistors. If
-nothing passes, it shows the design that came closest.
+combination passes too. It aims higher than you asked. For the op-amp, it also picks
+transistors that keep their gain in the heat. If nothing passes, it shows the design that came
+closest.
 
 ## Do one by hand
 
@@ -53,8 +54,8 @@ voltage. The tail of the differential pair does the same.
 
 1. On the op-amp page, compare the current with the box ticked and unticked. Which
    combination makes the op-amp need so much more?
-2. Look at the gain of the differential pair at 125 degrees, with slow NMOS and fast PMOS. A fast, hot
-   mirror needs little voltage from gate to source, and that is all its input side gets
-   from drain to source. What does that do to its gds?
+2. Look at the gain of the differential pair in the heat. It falls a little, but it still beats
+   the target. The app chooses its mirror with this in mind. [Step 4a](step-4a-differential-pair.md)
+   explains how.
 3. On the filter page, the results hardly change. What holds the gain steady there? The
    answer is feedback.

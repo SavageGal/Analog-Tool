@@ -307,15 +307,15 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
   </div>
   <div class="plots live">
     <section><h2>Every length that works</h2>
-      <p class="legend">Smallest design first. Choose a row to use it instead. The pair and mirror share this length.</p>
-      <table class="pick"><thead><tr><th scope="col">Length</th><th scope="col">Pair width</th>
-        <th scope="col">Mirror width</th><th scope="col">Gate area</th><th scope="col">Tail current</th><th scope="col">Gain</th></tr></thead>
+      <p class="legend">Designs that keep their gain in the heat come first, then the smallest. Choose a row to use it instead. The mirror is sized to suit each one.</p>
+      <table class="pick"><thead><tr><th scope="col">Pair length</th><th scope="col">Pair width</th>
+        <th scope="col">Mirror</th><th scope="col">Gate area</th><th scope="col">Tail current</th><th scope="col">Gain</th></tr></thead>
         <tbody id="p-lengths"></tbody></table></section>
     <section class="plot"><h2>Different signals get through, shared ones don’t</h2>
       <p class="legend"><span><i class="key sim"></i>Difference between inputs</span><span><i class="key" style="background:#18241d"></i>Same on both inputs</span></p>
       <div id="reject-plot"></div><p class="readout" id="reject-read"></p></section>
     <section class="plot"><h2>How the tail current is shared</h2>
-      <p class="legend"><span><i class="key sim"></i>+ side</span><span><i class="key" style="background:#18241d"></i>− side</span><span>Output held at 1.2 V</span></p>
+      <p class="legend"><span><i class="key sim"></i>+ side</span><span><i class="key" style="background:#18241d"></i>− side</span><span>Output held at its resting voltage</span></p>
       <div id="share-plot"></div><p class="readout" id="share-read"></p></section>
     <section><h2>Does every transistor have room to work?</h2>
       <p class="legend">To act as a good current source, a transistor needs more voltage across it than its minimum.</p>
@@ -392,9 +392,9 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
   </div>
   <div class="plots live">
     <section class="full"><h2>Every length that works</h2>
-      <p class="legend">Lowest current first. Choose a row to use it instead. The pair, mirror and driver share this length.</p>
-      <table class="pick"><thead><tr><th scope="col">Length</th><th scope="col">Pair width</th><th scope="col">Mirror width</th>
-        <th scope="col">Driver width</th><th scope="col">Capacitor</th><th scope="col">Total current</th><th scope="col">Gain</th></tr></thead>
+      <p class="legend">Lowest current first. Choose a row to use it instead. The mirror and driver share a length of their own.</p>
+      <table class="pick"><thead><tr><th scope="col">Pair length</th><th scope="col">Pair width</th><th scope="col">Mirror</th>
+        <th scope="col">Driver</th><th scope="col">Capacitor</th><th scope="col">Total current</th><th scope="col">Gain</th></tr></thead>
         <tbody id="o-lengths"></tbody></table></section>
     <section class="plot"><h2>Gain at each frequency</h2>
       <p class="legend"><span><i class="key sim"></i>Simulated, with no feedback</span></p>
@@ -751,7 +751,7 @@ function showPair(d, asked) {
       ? "This circuit can’t be that fast into that load. Lower the speed or the load, or lower gm/ID."
       : `No length reaches that gain at this speed. The most it can give is about ${digits(d.best_gain)}×. Longer transistors give more gain but slow the mirror down, so lower the gain or the speed.`;
   const c = d.chosen, s = d.sim, um = (t, l) => `${across(t)} / ${l} µm`;
-  $("p-mirror").textContent = um(c.mirror, c.length);
+  $("p-mirror").textContent = um(c.mirror, c.mirror.length);
   $("p-pair").textContent = um(c.pair, c.length);
   $("p-tail").textContent = um(c.tail, 1);
   $("p-current").textContent = unit(s.tail_current, "A");
@@ -768,7 +768,7 @@ function showPair(d, asked) {
 
   $("p-lengths").innerHTML = d.designs.map(q => `<tr class="${q.length === c.length ? "on" : ""}">
     <td><label><input type="radio" name="pair-length" value="${q.length}" ${q.length === c.length ? "checked" : ""}>${q.length} µm</label></td>
-    <td>${digits(q.pair.width)} µm</td><td>${digits(q.mirror.width)} µm</td><td>${digits(q.area)} µm²</td>
+    <td>${digits(q.pair.width)} µm</td><td>${um(q.mirror, q.mirror.length)}</td><td>${digits(q.area)} µm²</td>
     <td>${unit(q.tail_current, "A")}</td><td>${digits(q.gain)}×</td></tr>`).join("");
   $("p-room").innerHTML = room(s.devices, [["Pair", "m2"], ["Mirror", "m4"], ["Tail", "m5"]]);
   pairSteps(c, asked);
@@ -777,11 +777,11 @@ function showPair(d, asked) {
 }
 
 function pairVerdict(c, s, asked) {
-  if (c.speed > 0.35 * c.mirror_speed) return "The mirror is close to its speed limit, so the pair spends extra current to make up for it. A shorter length would help, if the gain allows it.";
   if (c.pair.width <= 0.42) return "The pair is at the narrowest width allowed. Transistors this small don’t match each other well on a real chip, so a designer would make them larger.";
   if (c.added > 0.3 * asked.load * 1e-12) return "The transistors’ own capacitance is a large part of the load here. Asking for more speed will soon cost much more current.";
   if (c.gmid > 18) return "The pair runs in weak inversion. That saves current, but the transistors are wide. Lower gm/ID to shrink them.";
   if (c.gmid < 11) return "The pair runs in strong inversion. Its transistors are small, but they need more current for the same speed. Raise gm/ID to save power.";
+  if (c.loss > 1.03) return `The long mirror keeps the gain up when the chip is hot. It is also slower, so the pair spends ${Math.round((c.loss - 1) * 100)}% more current to make up for it.`;
   return "The pair runs in moderate inversion, a good balance between small size and low current.";
 }
 
@@ -793,11 +793,11 @@ function pairSteps(c, asked) {
       `g<sub>m</sub> = 2π × ${unit(c.speed, "Hz")} × (${unit(asked.load * 1e-12, "F")} + ${unit(c.added, "F")})${slow ? ` × ${digits(c.loss)}` : ""} = <b>${unit(c.gm, "S")}</b>`],
     ["g<sub>m</sub>/I<sub>D</sub> decides the current", "You choose how hard to drive the pair. The tail carries the current of both sides.",
       `I<sub>D</sub> = ${unit(c.gm, "S")} / ${digits(c.gmid)} per volt = ${side}<br>Tail = 2 × ${side} = <b>${unit(c.tail_current, "A")}</b>`],
-    ["Gain decides the length", "Some signal current leaks through the pair’s and mirror’s own resistance. Longer transistors leak less, so they give more gain.",
+    ["Gain decides the lengths", "Some signal current leaks through the pair’s and mirror’s own resistance. Longer transistors leak less, so they give more gain.",
       `A = (g<sub>m</sub>/I<sub>D</sub>) / (pair g<sub>ds</sub>/I<sub>D</sub> + mirror g<sub>ds</sub>/I<sub>D</sub>)<br>= ${digits(c.gmid)} / (${digits(gn)} + ${digits(gp)}) = <b>${digits(c.gain)}×</b>`],
     ["Current and g<sub>m</sub>/I<sub>D</sub> decide the pair’s width", "The table says how much current each micrometre carries, as in the one-transistor amplifier.",
       `W = ${side} / ${unit(pair.id / pair.width, "A")} per µm = <b>${digits(pair.width)} µm</b> each`],
-    ["Voltage decides the mirror’s width", "The mirror takes about 0.6 V from the supply. That leaves the output at 1.2 V, with room for the pair below it.",
+    ["Heat decides the mirror", `A hot mirror needs less voltage from gate to source, and that is all its input side has to work with. If too little is left, it leaks and the gain falls. The app tries different lengths and voltages, and keeps the mirror that holds the most gain at 125 °C. This one is ${mirror.length} µm long and takes ${digits(mirror.vgs, 2)} V, which leaves the output at ${digits(1.8 - mirror.vgs)} V.`,
       `W = ${side} / ${unit(mirror.id / mirror.width, "A")} per µm = <b>${digits(mirror.width)} µm</b> each`],
     ["The tail gets what is left", "The inputs rest at 1.1 V and the pair uses V<sub>GS</sub> of that. The tail transistor is wide enough to work with the rest.",
       `1.1 V − ${digits(pair.vgs)} V = ${digits(c.tail_voltage)} V for the tail<br>W = <b>${digits(tail.width)} µm</b>, 1 µm long`]
@@ -836,7 +836,7 @@ function showOpamp(d, asked) {
       ? "This circuit can’t be that fast into that load. Lower the speed, the load or the phase margin, or lower gm/ID."
       : `No length reaches that gain at this speed. The most it can give is about ${digits(d.best_gain)}×. Longer transistors give more gain but are slower, so lower the gain or the speed.`;
   const c = d.chosen, s = d.sim, um = (t, l) => `${across(t)} / ${l} µm`;
-  const say = { mirror: um(c.mirror, c.length), pair: um(c.pair, c.length), driver: um(c.driver, c.length),
+  const say = { mirror: um(c.mirror, c.mirror.length), pair: um(c.pair, c.length), driver: um(c.driver, c.driver.length),
     tail: um(c.tail, 1), source: um(c.source, 1), ref: unit(c.tail_current, "A"),
     "tail-i": unit(s.devices.m5.id, "A"), second: unit(s.devices.m7.id, "A"), rz: unit(c.resistor, "Ω"),
     cc: unit(c.cap, "F"), out: digits(s.vout) + " V", cl: `into ${unit(asked.load * 1e-12, "F")}` };
@@ -852,7 +852,7 @@ function showOpamp(d, asked) {
   $("o-verdict").textContent = opampVerdict(c, s, asked);
   $("o-lengths").innerHTML = d.designs.map(q => `<tr class="${q.length === c.length ? "on" : ""}">
     <td><label><input type="radio" name="opamp-length" value="${q.length}" ${q.length === c.length ? "checked" : ""}>${q.length} µm</label></td>
-    <td>${digits(q.pair.width)} µm</td><td>${digits(q.mirror.width)} µm</td><td>${digits(q.driver.width)} µm</td>
+    <td>${digits(q.pair.width)} µm</td><td>${um(q.mirror, q.mirror.length)}</td><td>${um(q.driver, q.driver.length)}</td>
     <td>${unit(q.cap, "F")}</td><td>${unit(q.supply_current, "A")}</td><td>${digits(q.gain)}×</td></tr>`).join("");
   $("o-room").innerHTML = room(s.devices, [["Pair", "m2"], ["Mirror", "m4"], ["Tail", "m5"], ["Driver", "m6"], ["Current source", "m7"]]);
   opampSteps(c, asked);
@@ -861,7 +861,7 @@ function showOpamp(d, asked) {
 
 function opampVerdict(c, s, asked) {
   const share = Math.round(c.second_current / c.supply_current * 100);
-  if (c.speed > 0.3 * c.mirror_speed) return "The mirror is close to its speed limit and uses up some of the phase margin, so the second stage works harder to make up for it. A shorter length would save current, if the gain allows it.";
+  if (c.speed > 0.3 * c.mirror_speed) return "The mirror is close to its speed limit and uses up some of the phase margin, so the second stage works harder to make up for it. A lower speed would save a lot of current.";
   if (asked.margin < 55) return `With this little phase margin, the output swings ${digits(s.overshoot * 100, 2)}% past its target before it settles. 60° is a common choice.`;
   if (c.pair.width <= 0.42) return "The pair is at the narrowest width allowed. Transistors this small don’t match each other well on a real chip, so a designer would make them larger.";
   if (share >= 70) return `The second stage takes ${share}% of the current. It has to drive the load quickly, so a lighter load or a lower speed saves the most.`;
@@ -873,7 +873,7 @@ function opampSteps(c, asked) {
   const g1 = c.pair.gds / c.pair.id, g3 = c.mirror.gds / c.mirror.id, g6 = g.gds / g.id, g7 = c.source.gds / c.source.id;
   const slow = c.gate_cap * c.out_cap / c.cap + c.gate_cap + c.out_cap + c.gate_cap * c.out_cap / (c.gate_cap + c.out_cap);
   $("o-steps").innerHTML = [
-    ["Try a range of capacitors", "A small capacitor saves current in the first stage, but the second stage then needs more to stay stable. The app sizes the whole op-amp for 20 values and keeps the one that needs the least current.",
+    ["Try a range of capacitors", "A small capacitor saves current in the first stage, but the second stage then needs more to stay stable. The app tries up to 20 values with each mirror and keeps the design that needs the least current.",
       `C<sub>C</sub> = <b>${F(c.cap)}</b>, or ${digits(c.cap / (asked.load * 1e-12), 2)} × the load`],
     ["Speed decides the pair’s g<sub>m</sub>", "The pair now charges the capacitor, not the load. The app aims 7% above your target, then higher again because the later stages weaken the signal a little.",
       `g<sub>m</sub> = 2π × ${unit(c.aim, "Hz")} × (${F(c.cap)} + ${F(c.added)}) × ${digits(c.loss)} = <b>${unit(c.gm, "S")}</b><br>I<sub>D</sub> = g<sub>m</sub> / ${digits(c.gmid)} per volt = <b>${side}</b> each side`],
@@ -881,7 +881,7 @@ function opampSteps(c, asked) {
       `g<sub>m</sub> = 2π × ${unit(c.speed, "Hz")} × ${F(slow)} / tan ${digits(c.phase_spare)}° = <b>${unit(g.gm, "S")}</b><br>The ${F(slow)} combines the load, C<sub>C</sub> and the driver’s gate.`],
     ["The driver’s g<sub>m</sub> decides its size", "The driver has the same length and gate voltage as the mirror. That way the first stage’s output rests at the right voltage by itself.",
       `I = ${unit(g.gm, "S")} / ${digits(g.gmid)} per volt = <b>${A(c.second_current)}</b><br>W = ${A(c.second_current)} / ${A(g.id / g.width)} per µm = <b>${digits(g.width)} µm</b>`],
-    ["Gain decides the length", "Each stage’s gain is its g<sub>m</sub>/I<sub>D</sub> over what leaks away. The two gains multiply.",
+    ["Gain decides the lengths", "Each stage’s gain is its g<sub>m</sub>/I<sub>D</sub> over what leaks away. The two gains multiply.",
       `First: ${digits(c.gmid)} / (${digits(g1)} + ${digits(g3)}) = ${digits(c.first_gain)}×<br>Second: ${digits(g.gmid)} / (${digits(g6)} + ${digits(g7)}) = ${digits(c.second_gain)}×<br>Together: <b>${digits(c.gain)}×</b>`],
     ["Add the resistor", "The capacitor also lets some signal skip past the driver, which costs phase margin. A resistor of 1/g<sub>m</sub> in series cancels that.",
       `R<sub>Z</sub> = 1 / ${unit(g.gm, "S")} = <b>${unit(c.resistor, "Ω")}</b>`]
@@ -948,7 +948,7 @@ function showFilter(d, asked) {
     line("Overshoot after a step", some(swing), some(s.overshoot)) +
     line("Power, with reference", "", unit((s.supply_current + c.opamp.tail_current) * 1.8, "W"));
   $("f-verdict").textContent = filterVerdict(d, asked, ok);
-  $("f-inside").textContent = `A two-stage op-amp with a gain of ${digits(c.opamp.gain)}× and a speed of ${unit(c.opamp_speed, "Hz")}, driving ${unit(c.opamp_load, "F")}. Its transistors are ${c.opamp.length} µm long.`;
+  $("f-inside").textContent = `A two-stage op-amp with a gain of ${digits(c.opamp.gain)}× and a speed of ${unit(c.opamp_speed, "Hz")}, driving ${unit(c.opamp_load, "F")}. Its pair is ${c.opamp.length} µm long, and its mirror and driver are ${c.opamp.mirror.length} µm long.`;
   filterSteps(d, asked);
   filterPlots(d);
 }

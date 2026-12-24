@@ -67,7 +67,7 @@ class Corners(unittest.TestCase):
                                        msg=(tool, key))
 
     def test_design_for_all(self):
-        for tool in ("size", "opamp", "filter"):
+        for tool in TOOLS:
             module, run, asked = TOOLS[tool]
             result = corners.design_for_all(tool, run, module.check_targets, asked, {})
             for target, key, unit in corners.TARGETS[tool]:

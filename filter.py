@@ -232,7 +232,7 @@ def main():
     amp, sim = d["opamp"], result["sim"]
     print(f"R = {d['r'] / 1e3:.4g} kohm (two)   C1 = {d['c1'] * 1e12:.3g} pF   "
           f"C2 = {d['c2'] * 1e12:.3g} pF")
-    print(f"Op-amp: {d['ratio']:.3g} times faster than the cutoff, L = {amp['length']} um, "
+    print(f"Op-amp: {d['ratio']:.3g} times faster than the cutoff, pair L = {amp['length']} um, "
           f"{amp['supply_current'] * 1e6:.3g} uA")
     print(f"  Gain falls to 71% at: ideal {d['half_power'] / 1e6:.4g} MHz, "
           f"simulated {sim['half_power'] / 1e6:.4g} MHz")

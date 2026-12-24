@@ -25,26 +25,48 @@ The target is a gain of 40 and a speed of 10 MHz into 1 pF, with the pair at a g
 15 per volt. **Speed** here is the frequency where the gain has fallen to 1. The app aims
 7% higher, at 10.7 MHz, because the real tail current comes out slightly low.
 
-These numbers come from the tables, for transistors 1 um long.
+These numbers come from the tables. The app chose a pair 0.35 um long and a mirror 3 um
+long; the next section says why.
 
 | | gds/ID (per volt) | ID/W (uA per um) |
 |---|---|---|
-| Pair | 0.0931 | 1.57 |
-| Mirror | 0.170 | 0.604 |
+| Pair, 0.35 um long | 0.218 | 3.69 |
+| Mirror, 3 um long | 0.0295 | 0.898 |
 
-1. **Speed sets gm.** gm = 2 x pi x 10.7 MHz x 1.0025 pF = **67.4 uS**. The mirror
-   passes on slightly less signal than it gets, so the app adds 1.4%: **68.4 uS**.
-2. **gm/ID sets the current.** ID = 68.4 / 15 = **4.56 uA** on each side, so the tail
-   carries **9.13 uA**.
-3. **Length sets the gain.** 15 / (0.0931 + 0.170) = **57**. That beats 40, so 1 um is
-   long enough.
-4. **Current sets the widths.** Pair: 4.56 / 1.57 = **2.90 um**.
-   Mirror: 4.56 / 0.604 = **7.56 um**.
-5. **Check the voltages.** The mirror uses 0.6 V, so the output sits at 1.2 V. The
-   inputs rest at 1.1 V and the pair's VGS is 0.757 V, which leaves 0.343 V for the
+1. **Speed sets gm.** gm = 2 x pi x 10.7 MHz x 1.0015 pF = **67.3 uS**. This long mirror
+   passes on less signal than it gets, so the app adds 7.5%: about **72.5 uS**.
+2. **gm/ID sets the current.** ID = 72.5 / 15 = **4.83 uA** on each side, so the tail
+   carries **9.67 uA**.
+3. **Length sets the gain.** 15 / (0.218 + 0.0295) = **60.6**. That beats 40.
+4. **Current sets the widths.** Pair: 4.83 / 3.69 = **1.31 um**.
+   Mirror: 4.83 / 0.898 = **5.38 um**.
+5. **Check the voltages.** The mirror uses 0.8 V, so the output sits at 1.0 V. The
+   inputs rest at 1.1 V and the pair's VGS is 0.794 V, which leaves 0.306 V for the
    tail. It needs about 0.13 V.
 
-Simulating it gives a gain of 56.8 and a speed of 10.4 MHz.
+Simulating it gives a gain of 59.4 and a speed of 10.5 MHz.
+
+## Keeping the gain when the chip is hot
+
+A gain of 60 looks like far more than you need. It isn't: at 125 degrees, with fast
+transistors, it falls to 46.
+
+The mirror is the weak point. Its left transistor has its gate joined to its drain, so the
+voltage from gate to source is all it has to work with. A hot, fast PMOS needs less of that
+voltage to carry the same current. With too little left, it no longer holds its current
+steady: its gds rises, and the gain falls.
+
+Two things help, and the app tries them together:
+
+- **More voltage.** A narrower mirror needs more voltage from gate to source, so more is
+  left in the heat. Too much would leave the pair no room.
+- **More length.** A longer mirror leaks less, hot or cold. But it is slower, and a slow
+  mirror passes on less of the signal, so the pair needs more current.
+
+Up to version 0.6, the app gave the mirror 0.6 V and the same length as the pair. This
+example had a gain of 57 at 27 degrees, but only 26 in the worst case. The new design never
+falls below 46, for 6% more current. It takes more space: 41 square micrometres of gate
+instead of 29.
 
 ## Things to try in the app
 

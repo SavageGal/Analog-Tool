@@ -41,14 +41,18 @@ def transistor(length_index, width, job="nfet"):
     Reads between the two nearest widths in the table. Current per um of width
     changes slowly with width, so that is what gets interpolated.
     """
+    narrow, wide, a, b = between_widths(job, length_index, width)
+    return {key: [p * a + q * b for p, q in zip(narrow[key], wide[key])] for key in narrow}
+
+
+def between_widths(job, length_index, width):
+    """The two nearest rows of the table, and how much of each to use."""
     t = table(job)
     widths, rows = t["widths"], t["data"][length_index]
     i = min(max(bisect_right(widths, width) - 1, 0), len(widths) - 2)
     w0, w1 = widths[i], widths[i + 1]
     x = math.log(width / w0) / math.log(w1 / w0)
-    return {key: [width * (a / w0 * (1 - x) + b / w1 * x)
-                  for a, b in zip(rows[i][key], rows[i + 1][key])]
-            for key in rows[i]}
+    return rows[i], rows[i + 1], width / w0 * (1 - x), width / w1 * x
 
 
 def split(width):

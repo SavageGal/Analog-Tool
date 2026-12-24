@@ -11,7 +11,7 @@ The choices, in order:
     capacitor     tried over a range, keeping the one that needs the least current
     speed         decides the pair's gm, now charging the capacitor instead of the load
     phase margin  decides the driver's gm, and so the second stage's current
-    gain          decides the length, as in the differential pair
+    gain          decides the lengths, as in the differential pair
     resistor      1/gm of the driver, to cancel a side effect of the capacitor
 """
 
@@ -21,7 +21,8 @@ import sys
 
 import diffpair
 from amplifier import MODEL, NFET, PFET, PMODEL, VDD, SpiceError, corner, run_spice
-from diffpair import MARGIN, TAIL_GMID, TAIL_LENGTH, fit_width, operating_point, phase_margin
+from diffpair import (MARGIN, MIRROR_VSGS, TAIL_GMID, TAIL_LENGTH, fit_width, operating_point,
+                      phase_margin)
 from make_table import VCM
 from sizing import MAX_WIDTH, table
 
@@ -34,14 +35,20 @@ STEP = 0.2                      # V, the input step for the buffer test
 
 # ------------------------------------------------------------ the calculator
 
-def evaluate(length_index, gmid, speed, margin, load_c, cap):
-    """The full design with this length and compensation capacitor, or None."""
+def evaluate(length_index, gmid, speed, margin, load_c, cap, mirror_index, vsg,
+             start=None):
+    """The full design with these choices, or None."""
     tail_index = table()["lengths"].index(TAIL_LENGTH)
     narrowest = table("mirror")["widths"][0]
     delay = 1.2                 # how much the later stages weaken the signal; refined
     second = 0.0
+    first, driver, source = start, None, None
+    if start:
+        delay, second = start["aim"] / start["speed"], start["second_current"]
+        driver, source = start["driver"], start["source"]
     for _ in range(40):
-        first = diffpair.evaluate(length_index, gmid, speed * delay, cap)
+        first = diffpair.evaluate(length_index, gmid, speed * delay, cap,
+                                  mirror_index, vsg, first)
         if not first:
             return None
         mirror, tail = first["mirror"], first["tail"]
@@ -50,18 +57,19 @@ def evaluate(length_index, gmid, speed, margin, load_c, cap):
         # What one amp in the second stage brings. The driver has the mirror's gate
         # voltage, so the first stage's output balances by itself.
         guess = second or first["tail_current"]
-        driver = fit_width("mirror", length_index, guess, "vgs", mirror["vgs"])
-        source = fit_width("nfet", tail_index, guess, "vgs", tail["vgs"])
+        driver = fit_width("mirror", mirror_index, guess, "vgs", mirror["vgs"], driver)
+        source = fit_width("nfet", tail_index, guess, "vgs", tail["vgs"], source)
         if not driver or not source:
             return None
         gate = first["added"] + driver["cgg"]
         out = load_c + driver["cdd"] + source["cdd"]
 
-        # Share out the phase: 90 degrees go to the capacitor, some to the mirror, and
-        # the rest is for the driver.
-        x = speed / first["mirror_speed"]
-        spare = (90 - margin - EXTRA_PHASE
-                 - math.degrees(math.atan(x) - math.atan(x / 2)))
+        # Share out the phase: 90 degrees go to the capacitor, some to the pair and
+        # mirror, and the rest is for the driver.
+        spare = 90 - margin - EXTRA_PHASE
+        for limit in (first["mirror_speed"], first["pair_speed"]):
+            x = speed / limit
+            spare -= math.degrees(math.atan(x) - math.atan(x / 2))
         if spare < 2:
             return None
         # Two delays: charging the load through the driver, and the resistor with the
@@ -71,7 +79,7 @@ def evaluate(length_index, gmid, speed, margin, load_c, cap):
         gm = 2 * math.pi * speed * (load_delay + gate_delay) / math.tan(math.radians(spare))
         needed = max(gm / driver["gmid"],
                      # but never less than the narrowest transistors carry
-                     operating_point("mirror", length_index, narrowest, "vgs",
+                     operating_point("mirror", mirror_index, narrowest, "vgs",
                                      mirror["vgs"])["id"],
                      operating_point("nfet", tail_index, table()["widths"][0], "vgs",
                                      tail["vgs"])["id"])
@@ -87,35 +95,78 @@ def evaluate(length_index, gmid, speed, margin, load_c, cap):
             break
     else:
         return None
-    driver = diffpair.round_up("mirror", length_index, driver, second)
+    driver = diffpair.round_up("mirror", mirror_index, driver, second)
+    driver["length"] = mirror["length"]
     source = diffpair.round_up("nfet", tail_index, source, second)
     gain2 = driver["gm"] / (driver["gds"] + source["gds"])
     supply = first["tail_current"] + second
     return {**first, "first_gain": first["gain"], "second_gain": gain2,
-            "gain": first["gain"] * gain2, "speed": speed, "aim": speed * delay,
+            "gain": first["gain"] * gain2,
+            "hot_gain": first["hot_gain"] * hot_driver(mirror_index, driver, source, second),
+            "speed": speed, "aim": speed * delay,
             "driver": driver, "source": source, "second_current": second,
             "supply_current": supply, "cap": cap, "resistor": 1 / driver["gm"],
             "gate_cap": gate, "out_cap": out, "phase_spare": spare, "lag": lag,
-            "area": first["area"] + driver["width"] * first["length"]
+            "area": first["area"] + driver["width"] * driver["length"]
             + source["width"] * TAIL_LENGTH}
 
 
-def cheapest(length_index, gmid, speed, margin, load_c):
-    """Try compensation capacitors and keep the one that needs the least current."""
+def hot_driver(mirror_index, driver, source, current):
+    """The second stage's gain in the worst case, as in diffpair.hot_gain()."""
+    hot = operating_point("driver_hot", mirror_index, driver["width"], "id", current)
+    return hot["gm"] / (hot["gds"] + source["gds"]) if hot else 0.0
+
+
+def cheapest(length_index, gmid, speed, margin, load_c, gain, hot_gain):
+    """Try mirrors and capacitors, and keep the design that needs the least current.
+
+    If nothing has enough gain, returns the design with the most.
+    """
     low, high = max(load_c * 0.03, SMALLEST_CAP), max(load_c * 3, SMALLEST_CAP * 100)
-    caps = [low * (high / low) ** (n / (CAP_STEPS - 1)) for n in range(CAP_STEPS)]
-    designs = [evaluate(length_index, gmid, speed, margin, load_c, float(f"{c:.3g}"))
-               for c in caps]
-    return min((d for d in designs if d), key=lambda d: d["supply_current"], default=None)
+    caps = [float(f"{low * (high / low) ** (n / (CAP_STEPS - 1)):.3g}")
+            for n in range(CAP_STEPS)]
+    good, rest, most = [], [], 1.0                  # `most` is in amps
+    for mirror_index in range(len(table("mirror")["lengths"])):
+        for vsg in MIRROR_VSGS:
+            tried, last = {}, None
+
+            def current(n):
+                nonlocal last
+                if n not in tried:
+                    tried[n] = evaluate(length_index, gmid, speed, margin, load_c, caps[n],
+                                        mirror_index, vsg, last)
+                    last = tried[n] or last
+                return tried[n]["supply_current"] if tried[n] else math.inf
+
+            # The current has one lowest point, so look near the best of a few
+            best = min(range(1, CAP_STEPS, 3), key=current)
+            if current(best) > most * 1.1:              # it won't catch up
+                continue
+            best = min((n for n in range(best - 2, best + 3) if 0 <= n < CAP_STEPS),
+                       key=current)
+            for d in filter(None, tried.values()):
+                if d["gain"] >= gain and d["hot_gain"] >= hot_gain:
+                    good.append(d)
+                    most = min(most, d["supply_current"])
+                else:
+                    rest.append(d)
+    if good:
+        return min(good, key=lambda d: d["supply_current"])
+    return max(rest, key=lambda d: min(d["gain"], d["hot_gain"]) if hot_gain else d["gain"],
+               default=None)
 
 
-def size(gain, speed, margin, load_c, gmid):
-    """Every length that can do the job, lowest current first."""
-    fast = [cheapest(n, gmid, speed * MARGIN, margin, load_c)
+def size(gain, speed, margin, load_c, gmid, hot=False):
+    """Every length that can do the job, lowest current first.
+
+    With `hot`, the ones that keep the gain in the worst case come before the others.
+    """
+    fast = [cheapest(n, gmid, speed * MARGIN, margin, load_c, gain * MARGIN,
+                     gain if hot else 0)
             for n in range(len(table("pair")["lengths"]))]
     fast = [d for d in fast if d]
     return sorted((d for d in fast if d["gain"] >= gain * MARGIN),
-                  key=lambda d: d["supply_current"]), fast
+                  key=lambda d: (hot and d["hot_gain"] < gain, d["supply_current"])), fast
 
 
 # ------------------------------------------------------------- the simulation
@@ -132,10 +183,10 @@ def circuit(d):
 .subckt opamp plus minus out vdd ref
 {fet("m1", "left minus tail 0", NFET, pair, length)}
 {fet("m2", "first plus tail 0", NFET, pair, length)}
-{fet("m3", "left left vdd vdd", PFET, mirror, length)}
-{fet("m4", "first left vdd vdd", PFET, mirror, length)}
+{fet("m3", "left left vdd vdd", PFET, mirror, mirror["length"])}
+{fet("m4", "first left vdd vdd", PFET, mirror, mirror["length"])}
 {fet("m5", "tail ref 0 0", NFET, tail, TAIL_LENGTH)}
-{fet("m6", "out first vdd vdd", PFET, d["driver"], length)}
+{fet("m6", "out first vdd vdd", PFET, d["driver"], d["driver"]["length"])}
 {fet("m7", "out ref 0 0", NFET, d["source"], TAIL_LENGTH)}
 RZ first middle {d["resistor"]:.6g}
 CC middle out {d["cap"]:.6g}
@@ -232,10 +283,10 @@ def check_targets(gain, speed, load, margin, gmid):
     return diffpair.check_targets(gain, speed, load, gmid)
 
 
-def run_opamp(gain, speed, load, margin, gmid, length=None):
+def run_opamp(gain, speed, load, margin, gmid, length=None, hot=False):
     """The whole of step 4b. Units: V/V, MHz, pF, degrees, per volt, um."""
     load_c = load * 1e-12
-    designs, fast = size(gain, speed * 1e6, margin, load_c, gmid)
+    designs, fast = size(gain, speed * 1e6, margin, load_c, gmid, hot)
     if not designs:
         return {"designs": [],
                 "best_gain": max((d["gain"] / MARGIN for d in fast), default=None)}
@@ -266,15 +317,15 @@ def main():
             sys.exit("No size is that fast. Lower the speed, the load, the phase margin "
                      "or gm/ID.")
         sys.exit(f"No length reaches that gain. The most is about {result['best_gain']:.0f}.")
-    print("Sizes that work, lowest current first")
-    print(f"  {'L (um)':>7}{'Pair W':>9}{'Mirror W':>10}{'Driver W':>10}{'Cap (pF)':>10}"
-          f"{'Total (uA)':>12}{'Gain':>8}")
+    print("Sizes in um that work, lowest current first")
+    print(f"  {'Pair L':>7}{'Pair W':>9}{'Mirror L':>10}{'Mirror W':>10}"
+          f"{'Driver W':>10}{'Cap (pF)':>10}{'Total (uA)':>12}{'Gain':>8}")
     for d in result["designs"]:
-        print(f"  {d['length']:7}{d['pair']['width']:9.2f}{d['mirror']['width']:10.2f}"
-              f"{d['driver']['width']:10.2f}{d['cap'] * 1e12:10.3g}"
+        print(f"  {d['length']:7}{d['pair']['width']:9.2f}{d['mirror']['length']:10}"
+              f"{d['mirror']['width']:10.2f}{d['driver']['width']:10.2f}{d['cap'] * 1e12:10.3g}"
               f"{d['supply_current'] * 1e6:12.3g}{d['gain']:8.0f}")
     sim = result["sim"]
-    print(f"\nSimulated with L = {result['chosen']['length']} um")
+    print(f"\nSimulated with a pair of L = {result['chosen']['length']} um")
     print(f"  Gain:         asked {a.gain:.4g}, simulated {sim['gain']:.4g}")
     print(f"  Speed:        asked {a.speed:.3g} MHz, simulated {sim['speed'] / 1e6:.3g} MHz")
     print(f"  Phase margin: asked {a.margin:.0f}, simulated {sim['phase_margin']:.0f} degrees")

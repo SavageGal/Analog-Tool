@@ -19,7 +19,7 @@ A Windows app for learning and doing analog circuit design. It has five tools:
 Every sized design is also checked in heat and cold, with fast and slow transistors, and the app
 can resize it to pass everywhere.
 
-Version 0.6 covers four circuits: the common-source amplifier, the differential pair, the
+Version 0.7 covers four circuits: the common-source amplifier, the differential pair, the
 two-stage op-amp and the Sallen-Key low-pass filter.
 
 ![The app designing a 1 MHz low-pass filter](docs/screenshot.png)

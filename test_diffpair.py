@@ -6,7 +6,9 @@
 import random
 import unittest
 
+import corners
 import diffpair
+from make_table import HOT
 
 
 class DifferentialPair(unittest.TestCase):
@@ -36,6 +38,17 @@ class DifferentialPair(unittest.TestCase):
                 # With a large input difference, one side takes nearly all the current
                 self.assertGreater(sweep[-1][1], 20 * sweep[-1][2])
             checked += 1
+
+    def test_hot(self):
+        """The gain must hold at 125 degrees with slow NMOS and fast PMOS."""
+        for gain, speed, load, gmid in ((40, 10, 1, 15), (45, 13.5, 3.9, 17.5),
+                                        (50, 34, 0.11, 13.7), (20, 9.8, 0.47, 12.5)):
+            with self.subTest(gain=gain, speed=speed):
+                chosen = diffpair.run_pair(gain, speed, load, gmid)["chosen"]
+                rows = corners.sweep("pair", chosen, load)
+                self.assertGreater(corners.worst(rows, "gain", "gain", 1), gain)
+                hot = next(r for r in rows if (r["corner"], r["temperature"]) == HOT)
+                self.assertAlmostEqual(hot["gain"] / chosen["hot_gain"], 1, delta=0.15)
 
     def test_impossible_targets(self):
         too_much_gain = diffpair.run_pair(1000, 1, 1, 15)

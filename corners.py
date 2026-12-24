@@ -144,7 +144,8 @@ def design_for_all(tool, run, check, asked, extra):
     `rows` from sweep(). If no design does it all, this is the one that comes closest.
     """
     aim, best, best_share, usable, stuck = dict(asked), None, -1.0, None, 0
-    too_short = set()
+    if tool == "opamp":                 # the pair does this by itself
+        extra = {**extra, "hot": True}
     for _ in range(TRIES):
         result = {} if check(*aim.values()) else run(*aim.values(), **extra)
         if not result.get("chosen"):
@@ -153,32 +154,11 @@ def design_for_all(tool, run, check, asked, extra):
             aim = {k: tidy(math.sqrt(aim[k] * usable[k])) for k in aim}  # go halfway back
             continue
         usable = aim
-
-        # In the pair and the op-amp, the length decides the gain. Try the lengths in
-        # order of current first, because aiming for more gain than needed wastes power.
-        designs = [result["chosen"]]
-        if tool in ("pair", "opamp") and not extra:
-            designs = [d for d in result["designs"]
-                       if d["length"] not in too_short] or designs
-        tried = []
-        for design in designs:
-            rows = sweep(tool, design, asked["load"])
-            got = {target: worst(rows, target, key, unit)
-                   for target, key, unit in TARGETS[tool]}
-            shares = {target: share(target, asked[target], got[target]) for target in got}
-            tried.append((min(shares.values()), design, rows, got))
-            if shares.get("gain", 1) >= CLOSE:
-                break
-            too_short.add(design["length"])
-        else:
-            too_short.clear()
-            tried.sort(key=lambda t: t[0])              # none has the gain: use the best
-        reached, design, rows, got = tried[-1]
-
+        rows = sweep(tool, result["chosen"], asked["load"])
+        got = {target: worst(rows, target, key, unit) for target, key, unit in TARGETS[tool]}
+        reached = min(share(target, asked[target], got[target]) for target in got)
         stuck = 0 if reached > best_share + 0.01 else stuck + 1
         if reached > best_share:
-            if design is not result["chosen"]:
-                result = run(*aim.values(), length=design["length"])
             best, best_share = {**result, "aim": aim, "rows": rows}, reached
         if reached >= CLOSE or stuck == 2:
             break

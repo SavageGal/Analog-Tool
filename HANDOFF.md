@@ -1,16 +1,16 @@
 # Handoff
 
-Updated for version 0.6.0, 24 December 2026. Update this file with every build.
+Updated for version 0.7.0, 24 December 2026. Update this file with every build.
 
 ## Where things stand
 
 - **Goal:** an efficient Windows app for learning and doing analog circuit design,
   which anyone can download.
-- **Latest build:** 0.6.0 checks every design in heat and cold, with fast and slow
-  transistors. Since 0.4.0, GitHub tests each version on
+- **Latest build:** 0.7.0 gives the differential pair and the op-amp a mirror that keeps
+  the gain when the chip is hot. Since 0.4.0, GitHub tests each version on
   real Windows and publishes it by itself.
-- **Next:** nothing is planned. Ideas: a stronger mirror for the differential pair, which loses the
-  most gain in heat, and variation in resistors, capacitors and the supply.
+- **Next:** add what other tools offer and this one lacks, starting with a check of random
+  differences between matching transistors, then noise.
 
 | Step | What | State |
 |---|---|---|
@@ -21,6 +21,7 @@ Updated for version 0.6.0, 24 December 2026. Update this file with every build.
 | 4b | Two-stage op-amp | Done, 0.4.0 |
 | 4c | Active filter | Done, 0.5.0 |
 | 5 | Check designs in heat and cold, with fast and slow transistors | Done, 0.6.0 |
+| 5b | A mirror that keeps the gain in heat | Done, 0.7.0 |
 
 ## How it works
 
@@ -34,16 +35,19 @@ narrowest transistor that reaches both targets, then simulates the chosen one. I
 2% high, and drops that margin when nothing else fits. Transistors wider than 50 um
 are split into equal copies.
 
-For the differential pair, `diffpair.py` reads two more tables. `pair_table.json` is the
+For the differential pair, `diffpair.py` reads more tables. `pair_table.json` is the
 NMOS with its gate at 1.1 V and its source raised, which includes the body effect.
 `mirror_table.json` is the PMOS with its gate tied to its drain. The user picks the
 pair's gm/ID, the speed sets the current, and every length that reaches the gain is
-offered. The mirror is sized to drop 0.6 V, so the output sits at 1.2 V.
+offered. The mirror has its own length. For each pair
+length, the app tries every mirror length at 0.6, 0.7 and 0.8 V, and keeps the one with the most gain
+at 125 degrees with slow NMOS and fast PMOS. That gain comes from the `_hot` tables
+(`pair_hot`, `mirror_hot`, and `driver_hot` for the op-amp's second stage).
 
 For the op-amp, `opamp.py` uses the differential pair as the first stage, but charging the
 compensation capacitor instead of the load. The second stage is a PMOS driver with the
 mirror's length and gate voltage, over an NMOS that copies the tail's reference. It tries
-20 capacitors for each length and keeps the one that needs the least current. The driver's
+up to 20 capacitors with each mirror and keeps the one that needs the least current. The driver's
 gm comes from the phase margin. It aims 7% high on speed and 2 degrees high on phase.
 
 For the filter, `filter.py` works out the resistors and capacitors from the cutoff and Q.
@@ -56,8 +60,8 @@ After each design, the page asks for `/everywhere`. `corners.py` then simulates 
 with SKY130's tt, ff, ss, fs and sf models at -40, 27 and 125 degrees. `amplifier.conditions`
 tells `run_spice` which models and temperature to use, and each combination gets its own folder in
 `output/`, so they run at the same time. With "Reach the targets everywhere" ticked,
-`design_for_all` first tries longer transistors, then aims higher, until the worst
-combination passes.
+`design_for_all` aims higher until the worst combination passes. For the op-amp, it also asks for
+designs that keep their gain in the `_hot` tables.
 
 The app itself uses only Python's standard library. Keep it that way if you can,
 because every added package has to be bundled into the installer.
@@ -84,7 +88,7 @@ Run `test_sizing.py`, `test_diffpair.py`, `test_opamp.py`, `test_filter.py` and
 Then install the build. On the sizing page, the first design should be 9.45 um by
 0.18 um and reach both targets. On the hand page, check that the starting design gives a gain of 8.33 by hand and
 8.51 simulated. On the differential pair page, the first design should have a pair of
-2.90 um by 1 um and a simulated gain of about 56.8. On the op-amp page, it should have a driver of 14.8 um by
+1.31 um by 0.35 um, a mirror of 5.38 um by 3 um and a simulated gain of about 59.4. On the op-amp page, it should have a driver of 15.0 um by
 0.7 um, a gain of about 1180 and a phase margin of about 65 degrees. On the filter page, it should have two
 resistors of 113 kohm and a simulated error of about 3.4%. Then try the other buttons, an impossible width such as 200, and
 closing the window (`pythonw.exe` should be gone from Task Manager after a few
@@ -110,7 +114,7 @@ You can test the Windows build on Linux with Wine, with these catches:
 - The PMOS model needs extra parameters from SKY130's `lod.spice`. They are copied into
   `models/pfet_01v8_lvt.spice`.
 - The differential pair aims 7% high, because the tail runs up to 6% below its
-  reference. It rejects lengths whose mirror is less than twice as fast as the target.
+  reference. It rejects sizes whose pair or mirror is less than twice as fast as the target.
 - The op-amp's open-loop simulation uses a huge coil and capacitor to set the output
   voltage without letting signals feed back. They aren't part of the design.
 - The op-amp calculator skips designs whose mirror has under 0.35 V from gate to source,
