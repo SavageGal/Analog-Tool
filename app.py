@@ -2,7 +2,7 @@
 
 Double-clicking the app runs this file. It starts a small web server that only
 this computer can reach, shows ui.html in its own window, and runs the
-simulations in amplifier.py, sizing.py and diffpair.py when the window asks for them.
+simulations in amplifier.py, sizing.py, diffpair.py and opamp.py when the window asks.
 It stops by itself when the window is closed.
 
 For development:  python app.py --no-window   (prints the address to open)
@@ -24,6 +24,7 @@ from pathlib import Path
 
 import amplifier
 import diffpair
+import opamp
 import sizing
 
 HERE = Path(__file__).resolve().parent
@@ -97,7 +98,9 @@ class Handler(BaseHTTPRequestHandler):
                 f"/{TOKEN}/size": (("gain", "bandwidth", "load"),
                                    sizing.check_targets, sizing.run_sizing),
                 f"/{TOKEN}/pair": (("gain", "speed", "load", "gmid"),
-                                   diffpair.check_targets, diffpair.run_pair)}
+                                   diffpair.check_targets, diffpair.run_pair),
+                f"/{TOKEN}/opamp": (("gain", "speed", "load", "margin", "gmid"),
+                                    opamp.check_targets, opamp.run_opamp)}
         if self.path not in jobs:
             return self.send(404, b"{}")
         names, check, run = jobs[self.path]

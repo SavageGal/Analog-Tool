@@ -1,14 +1,14 @@
 # Handoff
 
-Updated for version 0.3.0, 24 December 2026. Update this file with every build.
+Updated for version 0.4.0, 24 December 2026. Update this file with every build.
 
 ## Where things stand
 
 - **Goal:** an efficient Windows app for learning and doing analog circuit design,
   which anyone can download.
-- **Latest build:** 0.3.0 adds the differential pair. It was tested with Wine, not yet
+- **Latest build:** 0.4.0 adds the two-stage op-amp. It was tested with Wine, not yet
   on a real Windows PC. Version 0.2.0 is published on GitHub.
-- **Next:** the two-stage op-amp. The differential pair is its first stage.
+- **Next:** the active filter, which can use the op-amp as its amplifier.
 
 | Step | What | State |
 |---|---|---|
@@ -16,7 +16,7 @@ Updated for version 0.3.0, 24 December 2026. Update this file with every build.
 | 2 | Turn a target (gain, bandwidth, load) into a transistor size | Done, 0.2.0 |
 | 3 | Show the target against the simulated result | Done as part of step 2, 0.2.0 |
 | 4a | Differential pair | Done, 0.3.0 |
-| 4b | Two-stage op-amp | Planned |
+| 4b | Two-stage op-amp | Done, 0.4.0 |
 | 4c | Active filter | Planned |
 
 ## How it works
@@ -37,6 +37,12 @@ NMOS with its gate at 1.1 V and its source raised, which includes the body effec
 pair's gm/ID, the speed sets the current, and every length that reaches the gain is
 offered. The mirror is sized to drop 0.6 V, so the output sits at 1.2 V.
 
+For the op-amp, `opamp.py` uses the differential pair as the first stage, but charging the
+compensation capacitor instead of the load. The second stage is a PMOS driver with the
+mirror's length and gate voltage, over an NMOS that copies the tail's reference. It tries
+20 capacitors for each length and keeps the one that needs the least current. The driver's
+gm comes from the phase margin. It aims 7% high on speed and 2 degrees high on phase.
+
 The app itself uses only Python's standard library. Keep it that way if you can,
 because every added package has to be bundled into the installer.
 
@@ -50,13 +56,14 @@ because every added package has to be bundled into the installer.
 
 ## Testing
 
-Run `python test_sizing.py` and `python test_diffpair.py` first. Each sizes 25 random
+Run `test_sizing.py`, `test_diffpair.py` and `test_opamp.py` first. Each sizes 25 random
 targets and simulates every one.
 
 Then install the build. On the sizing page, the first design should be 9.45 um by
 0.18 um and reach both targets. On the hand page, check that the starting design gives a gain of 8.33 by hand and
 8.51 simulated. On the differential pair page, the first design should have a pair of
-2.90 um by 1 um and a simulated gain of about 56.8. Then try the other buttons, an impossible width such as 200, and
+2.90 um by 1 um and a simulated gain of about 56.8. On the op-amp page, it should have a driver of 14.8 um by
+0.7 um, a gain of about 1180 and a phase margin of about 65 degrees. Then try the other buttons, an impossible width such as 200, and
 closing the window (`pythonw.exe` should be gone from Task Manager after a few
 seconds).
 
@@ -81,6 +88,10 @@ You can test the Windows build on Linux with Wine, with these catches:
   `models/pfet_01v8_lvt.spice`.
 - The differential pair aims 7% high, because the tail runs up to 6% below its
   reference. It rejects lengths whose mirror is less than twice as fast as the target.
+- The op-amp's open-loop simulation uses a huge coil and capacitor to set the output
+  voltage without letting signals feed back. They aren't part of the design.
+- The op-amp calculator skips designs whose mirror has under 0.35 V from gate to source,
+  because the tables end at 0.2 V and the transistors are barely on there.
 - ngspice versions differ slightly. Version 42 gives 8.34 by hand where 47 gives 8.33.
 - The SKY130 model covers widths below 100 um and lengths of 0.15 um and up.
 - The model has no wiring or junction capacitance unless a layout is described, so

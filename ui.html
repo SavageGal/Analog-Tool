@@ -25,7 +25,7 @@ header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline;
   margin-bottom: 16px; }
 header p { margin: 0; color: var(--soft); }
 
-nav { display: flex; gap: 6px; margin: 0 0 22px; border-bottom: 1px solid var(--line); }
+nav { display: flex; flex-wrap: wrap; gap: 0 6px; margin: 0 0 22px; border-bottom: 1px solid var(--line); }
 nav button { padding: 8px 14px 9px; font: 600 16px var(--figure); color: var(--soft); background: none;
   border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; cursor: pointer; }
 nav button:hover { color: var(--ink); }
@@ -34,6 +34,11 @@ nav button[aria-selected=true] { color: var(--green); border-bottom-color: var(-
 
 .bench { display: grid; grid-template-columns: 220px minmax(320px, 1fr) minmax(400px, 1.15fr);
   gap: 28px; align-items: start; }
+.bench.wide { grid-template-columns: 200px minmax(440px, 1.4fr) minmax(370px, 1fr); }
+.bench.wide th { white-space: nowrap; }
+.bench.wide td, .bench.wide th { padding-left: 8px; }
+.bench.wide td:first-child, .bench.wide th:first-child { padding-left: 0; }
+.plots > .full { grid-column: 1 / -1; }
 
 label { display: block; margin-bottom: 14px; }
 .field { display: flex; margin-top: 4px; border: 1px solid #87958b; border-radius: 4px; }
@@ -110,11 +115,11 @@ td:first-child { font: inherit; white-space: normal; }
 footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch; }
 
 @media (max-width: 1080px) {
-  .bench { grid-template-columns: 200px 1fr; }
+  .bench, .bench.wide { grid-template-columns: 200px 1fr; }
   .results { grid-column: 1 / -1; }
 }
 @media (max-width: 700px) {
-  .bench, .plots { grid-template-columns: 1fr; }
+  .bench, .bench.wide, .plots { grid-template-columns: 1fr; }
   .working li { grid-template-columns: 24px 1fr; }
   .working .sum { grid-column: 2; }
 }
@@ -130,6 +135,7 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
     <button type="button" role="tab" id="tab-size" aria-controls="view-size" aria-selected="true">Size an amplifier</button>
     <button type="button" role="tab" id="tab-hand" aria-controls="view-hand" aria-selected="false" tabindex="-1">Check an amplifier by hand</button>
     <button type="button" role="tab" id="tab-pair" aria-controls="view-pair" aria-selected="false" tabindex="-1">Size a differential pair</button>
+    <button type="button" role="tab" id="tab-opamp" aria-controls="view-opamp" aria-selected="false" tabindex="-1">Size an op-amp</button>
   </nav>
 
   <div id="view-size" role="tabpanel" aria-labelledby="tab-size">
@@ -312,7 +318,96 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
   </section>
   </div>
 
-  <footer>The transistors are 1.8 V devices from SKY130, a free 130 nm chip process. The mirror uses the low-threshold PMOS. For the hand
+  <div id="view-opamp" role="tabpanel" aria-labelledby="tab-opamp" hidden>
+  <div class="problem" role="alert" hidden></div>
+  <div class="bench wide">
+    <form autocomplete="off">
+      <label>Gain, at least
+        <span class="field"><input id="o-gain" inputmode="decimal" value="1000"><span>×</span></span></label>
+      <label>Speed, where gain falls to 1
+        <span class="field"><input id="o-speed" inputmode="decimal" value="10"><span>MHz</span></span></label>
+      <label>Load capacitor
+        <span class="field"><input id="o-load" inputmode="decimal" value="1"><span>pF</span></span></label>
+      <label>Phase margin, 45 to 75
+        <span class="field"><input id="o-margin" inputmode="decimal" value="60"><span>degrees</span></span></label>
+      <label>Pair’s g<sub>m</sub>/I<sub>D</sub>, 8 to 22
+        <span class="field"><input id="o-gmid" inputmode="decimal" value="15"><span>per volt</span></span></label>
+      <div class="try">
+        <h2>Try these</h2>
+        <button type="button" data-set="1000,10,1,60,15">Starting design</button>
+        <button type="button" data-set="1000,10,1,45,15">Less phase margin</button>
+        <button type="button" data-set="10000,1,1,60,15">High gain</button>
+        <button type="button" data-set="300,100,1,60,12">High speed</button>
+        <button type="button" data-set="1000,10,10,60,15">Heavy load</button>
+      </div>
+    </form>
+    <div class="schematic live"><svg viewBox="-45 0 715 480" role="img" aria-label="Two-stage op-amp circuit: a differential pair, then a PMOS driver with a current source under it, and a compensation capacitor and resistor between them">
+      <g class="wire">
+        <path d="M100 50H520M120 50V92H148M148 82V148M148 138H120V232H100M100 222V288M100 278H120V310H280V278H300M300 222V288M300 232H280V138H252M252 82V148M252 92H280V50"/>
+        <path d="M160 88V142M240 88V142M160 115H240M200 115V170H120M88 228V282M88 255H50M312 228V282M312 255H330"/>
+        <path d="M200 310V342H172M172 332V398M172 388H200V430M180 430H220M188 437H212M195 444H205M160 338V392M160 365H120"/>
+        <path d="M280 190H460M460 163V217M472 157V223M500 50V167H472M472 213H500V342H472M472 332V398M472 388H500V430M480 430H520M488 437H512M495 444H505M460 338V392M460 365H440"/>
+        <path d="M372 190V200l8 4-16 8 16 8-16 8 16 8-8 4V256M358 256H386M358 264H386M372 264V290H540"/>
+        <path d="M132 87l12 5-12 5M268 87l-12 5 12 5M106 273l12 5-12 5M294 273l-12 5 12 5M184 383l12 5-12 5M488 162l-12 5 12 5M484 383l12 5-12 5"/>
+      </g>
+      <g fill="#18241d"><circle cx="120" cy="170" r="4"/><circle cx="200" cy="115" r="4"/><circle cx="280" cy="190" r="4"/><circle cx="200" cy="310" r="4"/><circle cx="372" cy="190" r="4"/><circle cx="500" cy="290" r="4"/></g>
+      <g fill="#e9f1e4" stroke="#18241d" stroke-width="2.2"><circle cx="46" cy="255" r="5"/><circle cx="335" cy="255" r="5"/><circle cx="545" cy="290" r="5"/><circle cx="115" cy="365" r="5"/><circle cx="435" cy="365" r="5"/></g>
+      <text x="310" y="36" text-anchor="middle">Supply <tspan class="value">1.8 V</tspan></text>
+      <text x="104" y="104" text-anchor="end">Mirror, each</text><text x="104" y="126" text-anchor="end" class="value" id="o-mirror"></text>
+      <text x="46" y="240" text-anchor="middle">Input −</text><text x="318" y="281">Input +</text>
+      <text x="88" y="314" text-anchor="end">Pair, each</text><text x="88" y="336" text-anchor="end" class="value" id="o-pair"></text>
+      <text x="104" y="362" text-anchor="end">Reference</text><text x="104" y="384" text-anchor="end" class="value" id="o-ref"></text>
+      <text x="216" y="346">Tail current</text><text x="216" y="368" class="value" id="o-tail-i"></text>
+      <text x="216" y="394">Tail</text><text x="216" y="416" class="value" id="o-tail"></text>
+      <text x="488" y="104" text-anchor="end">Driver</text><text x="488" y="126" text-anchor="end" class="value" id="o-driver"></text>
+      <text x="392" y="226" class="value" id="o-rz"></text><text x="392" y="267" class="value" id="o-cc"></text>
+      <text x="556" y="276">Output</text><text x="556" y="298" class="value" id="o-out"></text><text x="556" y="317" id="o-cl"></text>
+      <text x="435" y="350" text-anchor="end">Same reference</text>
+      <text x="516" y="346">Driver current</text><text x="516" y="368" class="value" id="o-second"></text>
+      <text x="516" y="394">Current source</text><text x="516" y="416" class="value" id="o-source"></text>
+      <text x="310" y="468" text-anchor="middle">Sized from your target. Transistors are shown as width / length.</text>
+    </svg></div>
+    <section class="results live">
+      <h2>Does it reach the target?</h2>
+      <table>
+        <thead><tr><th scope="col">Result</th><th scope="col">Target</th>
+          <th scope="col"><i class="key sim"></i>Simulated</th><th scope="col"></th></tr></thead>
+        <tbody id="o-rows"></tbody>
+      </table>
+      <p class="verdict" id="o-verdict" aria-live="polite"></p>
+    </section>
+  </div>
+  <div class="plots live">
+    <section class="full"><h2>Every length that works</h2>
+      <p class="legend">Lowest current first. Choose a row to use it instead. The pair, mirror and driver share this length.</p>
+      <table class="pick"><thead><tr><th scope="col">Length</th><th scope="col">Pair width</th><th scope="col">Mirror width</th>
+        <th scope="col">Driver width</th><th scope="col">Capacitor</th><th scope="col">Total current</th><th scope="col">Gain</th></tr></thead>
+        <tbody id="o-lengths"></tbody></table></section>
+    <section class="plot"><h2>Gain at each frequency</h2>
+      <p class="legend"><span><i class="key sim"></i>Simulated, with no feedback</span></p>
+      <div id="o-gain-plot"></div><p class="readout" id="o-gain-read"></p></section>
+    <section class="plot"><h2>Phase at each frequency</h2>
+      <p class="legend"><span><i class="key sim"></i>Simulated</span><span>The dot is where the gain falls to 1</span></p>
+      <div id="o-phase-plot"></div><p class="readout" id="o-phase-read"></p></section>
+    <section class="plot"><h2>Copying a 0.2 V step</h2>
+      <p class="legend"><span><i class="key" style="background:#18241d"></i>Input</span><span><i class="key sim"></i>Output, fed back to the − input</span></p>
+      <div id="o-step-plot"></div><p class="readout" id="o-step-read"></p></section>
+    <section><h2>Does every transistor have room to work?</h2>
+      <p class="legend">To act as a good current source, a transistor needs more voltage across it than its minimum.</p>
+      <table><thead><tr><th scope="col">Transistor</th><th scope="col">Needs</th><th scope="col"><i class="key sim"></i>Has</th><th scope="col"></th></tr></thead>
+        <tbody id="o-room"></tbody></table></section>
+  </div>
+  <section class="working live">
+    <h2>How the sizes were found</h2>
+    <p>The first stage is the differential pair. The second stage amplifies its output again, so the two gains
+      multiply. But each stage also delays the signal. If the total delay turns the phase by 180° while there is
+      still gain, feedback pushes the wrong way and the op-amp oscillates. The capacitor slows the first stage on
+      purpose, so the gain has already fallen to 1 before that happens. The phase left over is the phase margin.</p>
+    <ol id="o-steps"></ol>
+  </section>
+  </div>
+
+  <footer>The transistors are 1.8 V devices from SKY130, a free 130 nm chip process. The PMOS ones are the low-threshold type. For the hand
     calculation, the NMOS’s threshold voltage V<sub>t</sub>, strength k′ and slope λ are measured by simulating it
     alone, at gate voltages of 0.75 to 0.90 V. Wiring capacitance isn't included. Simulations run on your computer with ngspice. This is a learning
     tool, so check designs with full process data before building anything.</footer>
@@ -424,6 +519,18 @@ function steps(d, asked) {
 }
 
 /* ---------- the sizing answer ---------- */
+function row(name, want, got, f) {
+  const short = got === null ? null : (1 - got / want) * 100;       // under 1% short is rounding
+  const say = short === null ? "–" : short > 1 ? `${digits(short, 2)}% short` : "Reached";
+  return `<tr><td>${name}</td><td>${f(want)}</td><td>${f(got)}</td><td class="${say === "Reached" ? "met" : "far"}">${say}</td></tr>`;
+}
+const fact = (name, value) => `<tr><td>${name}</td><td></td><td>${value}</td><td></td></tr>`;
+function room(devices, list) {
+  return list.map(([name, m]) => {
+    const { vds, vdsat } = devices[m], fine = vds > vdsat * 1.2;
+    return `<tr><td>${name}</td><td>${unit(vdsat, "V")}</td><td>${unit(vds, "V")}</td><td class="${fine ? "met" : "far"}">${fine ? "Enough" : "Too little"}</td></tr>`;
+  }).join("");
+}
 let sized;
 function showSize(d, asked) {
   if (!d.designs.length) {
@@ -432,11 +539,6 @@ function showSize(d, asked) {
   }
   const c = sized = d.chosen, s = d.sim;
   label("z", { ...c, load: asked.load, size: (c.copies > 1 ? `${c.copies} × ` : "") + `${digits(c.each)} / ${c.length} µm` });
-  const row = (name, want, got, f) => {
-    const short = got === null ? null : (1 - got / want) * 100;       // under 1% short is rounding
-    const say = short === null ? "–" : short > 1 ? `${digits(short, 2)}% short` : "Reached";
-    return `<tr><td>${name}</td><td>${f(want)}</td><td>${f(got)}</td><td class="${say === "Reached" ? "met" : "far"}">${say}</td></tr>`;
-  };
   $("z-rows").innerHTML = row("Voltage gain", asked.gain, s.gain, x => digits(x) + "×") +
     row("Bandwidth", asked.bandwidth * 1e6, s.bandwidth, x => unit(x, "Hz")) +
     `<tr><td>Current</td><td></td><td>${unit(s.current, "A")}</td><td></td></tr>` +
@@ -574,12 +676,6 @@ function showPair(d, asked) {
   $("p-out").textContent = digits(s.vout) + " V";
   $("p-cl").textContent = `into ${unit(asked.load * 1e-12, "F")}`;
 
-  const row = (name, want, got, f) => {
-    const short = got === null ? null : (1 - got / want) * 100;
-    const say = short === null ? "–" : short > 1 ? `${digits(short, 2)}% short` : "Reached";
-    return `<tr><td>${name}</td><td>${f(want)}</td><td>${f(got)}</td><td class="${say === "Reached" ? "met" : "far"}">${say}</td></tr>`;
-  };
-  const fact = (name, value) => `<tr><td>${name}</td><td></td><td>${value}</td><td></td></tr>`;
   $("p-rows").innerHTML = row("Voltage gain", asked.gain, s.gain, x => digits(x) + "×") +
     row("Speed, where gain is 1", asked.speed * 1e6, s.speed, x => unit(x, "Hz")) +
     fact("Phase margin", s.phase_margin === null ? "–" : `${Math.round(s.phase_margin)}°`) +
@@ -591,10 +687,7 @@ function showPair(d, asked) {
     <td><label><input type="radio" name="pair-length" value="${q.length}" ${q.length === c.length ? "checked" : ""}>${q.length} µm</label></td>
     <td>${digits(q.pair.width)} µm</td><td>${digits(q.mirror.width)} µm</td><td>${digits(q.area)} µm²</td>
     <td>${unit(q.tail_current, "A")}</td><td>${digits(q.gain)}×</td></tr>`).join("");
-  $("p-room").innerHTML = [["Pair", "m2"], ["Mirror", "m4"], ["Tail", "m5"]].map(([name, m]) => {
-    const { vds, vdsat } = s.devices[m], fine = vds > vdsat * 1.2;
-    return `<tr><td>${name}</td><td>${unit(vdsat, "V")}</td><td>${unit(vds, "V")}</td><td class="${fine ? "met" : "far"}">${fine ? "Enough" : "Too little"}</td></tr>`;
-  }).join("");
+  $("p-room").innerHTML = room(s.devices, [["Pair", "m2"], ["Mirror", "m4"], ["Tail", "m5"]]);
   pairSteps(c, asked);
   rejectPlot(d);
   sharePlot(d);
@@ -653,6 +746,95 @@ function sharePlot(d) {
     "Point at the plot to read values.");
 }
 
+/* ---------- the op-amp ---------- */
+function showOpamp(d, asked) {
+  if (!d.designs.length)
+    return d.best_gain === null
+      ? "This circuit can’t be that fast into that load. Lower the speed, the load or the phase margin, or lower gm/ID."
+      : `No length reaches that gain at this speed. The most it can give is about ${digits(d.best_gain)}×. Longer transistors give more gain but are slower, so lower the gain or the speed.`;
+  const c = d.chosen, s = d.sim, um = (t, l) => `${across(t)} / ${l} µm`;
+  const say = { mirror: um(c.mirror, c.length), pair: um(c.pair, c.length), driver: um(c.driver, c.length),
+    tail: um(c.tail, 1), source: um(c.source, 1), ref: unit(c.tail_current, "A"),
+    "tail-i": unit(s.devices.m5.id, "A"), second: unit(s.devices.m7.id, "A"), rz: unit(c.resistor, "Ω"),
+    cc: unit(c.cap, "F"), out: digits(s.vout) + " V", cl: `into ${unit(asked.load * 1e-12, "F")}` };
+  for (const [name, text] of Object.entries(say)) $("o-" + name).textContent = text;
+
+  $("o-rows").innerHTML = row("Voltage gain", asked.gain, s.gain, x => digits(x) + "×") +
+    row("Speed, where gain is 1", asked.speed * 1e6, s.speed, x => unit(x, "Hz")) +
+    row("Phase margin", asked.margin, s.phase_margin, x => Math.round(x) + "°") +
+    fact("Overshoot after a step", s.overshoot < 0.0005 ? "None" : digits(s.overshoot * 100, 2) + "%") +
+    fact("Settles to within 1% in", unit(s.settling, "s")) +
+    fact("Fastest output change", `${digits(s.slew / 1e6)} V/µs`) +
+    fact("Power, with reference", unit((s.supply_current + c.tail_current) * 1.8, "W"));
+  $("o-verdict").textContent = opampVerdict(c, s, asked);
+  $("o-lengths").innerHTML = d.designs.map(q => `<tr class="${q.length === c.length ? "on" : ""}">
+    <td><label><input type="radio" name="opamp-length" value="${q.length}" ${q.length === c.length ? "checked" : ""}>${q.length} µm</label></td>
+    <td>${digits(q.pair.width)} µm</td><td>${digits(q.mirror.width)} µm</td><td>${digits(q.driver.width)} µm</td>
+    <td>${unit(q.cap, "F")}</td><td>${unit(q.supply_current, "A")}</td><td>${digits(q.gain)}×</td></tr>`).join("");
+  $("o-room").innerHTML = room(s.devices, [["Pair", "m2"], ["Mirror", "m4"], ["Tail", "m5"], ["Driver", "m6"], ["Current source", "m7"]]);
+  opampSteps(c, asked);
+  opampPlots(d);
+}
+
+function opampVerdict(c, s, asked) {
+  const share = Math.round(c.second_current / c.supply_current * 100);
+  if (c.speed > 0.3 * c.mirror_speed) return "The mirror is close to its speed limit and uses up some of the phase margin, so the second stage works harder to make up for it. A shorter length would save current, if the gain allows it.";
+  if (asked.margin < 55) return `With this little phase margin, the output swings ${digits(s.overshoot * 100, 2)}% past its target before it settles. 60° is a common choice.`;
+  if (c.pair.width <= 0.42) return "The pair is at the narrowest width allowed. Transistors this small don’t match each other well on a real chip, so a designer would make them larger.";
+  if (share >= 70) return `The second stage takes ${share}% of the current. It has to drive the load quickly, so a lighter load or a lower speed saves the most.`;
+  return `The second stage takes ${share}% of the current and the first stage takes the rest, a fairly even split.`;
+}
+
+function opampSteps(c, asked) {
+  const A = x => unit(x, "A"), F = x => unit(x, "F"), side = A(c.current), g = c.driver;
+  const g1 = c.pair.gds / c.pair.id, g3 = c.mirror.gds / c.mirror.id, g6 = g.gds / g.id, g7 = c.source.gds / c.source.id;
+  const slow = c.gate_cap * c.out_cap / c.cap + c.gate_cap + c.out_cap + c.gate_cap * c.out_cap / (c.gate_cap + c.out_cap);
+  $("o-steps").innerHTML = [
+    ["Try a range of capacitors", "A small capacitor saves current in the first stage, but the second stage then needs more to stay stable. The app sizes the whole op-amp for 20 values and keeps the one that needs the least current.",
+      `C<sub>C</sub> = <b>${F(c.cap)}</b>, or ${digits(c.cap / (asked.load * 1e-12), 2)} × the load`],
+    ["Speed decides the pair’s g<sub>m</sub>", "The pair now charges the capacitor, not the load. The app aims 7% above your target, then higher again because the later stages weaken the signal a little.",
+      `g<sub>m</sub> = 2π × ${unit(c.aim, "Hz")} × (${F(c.cap)} + ${F(c.added)}) × ${digits(c.loss)} = <b>${unit(c.gm, "S")}</b><br>I<sub>D</sub> = g<sub>m</sub> / ${digits(c.gmid)} per volt = <b>${side}</b> each side`],
+    ["Phase margin decides the driver’s g<sub>m</sub>", `The capacitor uses 90° of the 180°. Your margin, 2° to spare and the mirror’s delay leave ${digits(c.phase_spare)}° for the second stage. A larger g<sub>m</sub> means less delay.`,
+      `g<sub>m</sub> = 2π × ${unit(c.speed, "Hz")} × ${F(slow)} / tan ${digits(c.phase_spare)}° = <b>${unit(g.gm, "S")}</b><br>The ${F(slow)} combines the load, C<sub>C</sub> and the driver’s gate.`],
+    ["The driver’s g<sub>m</sub> decides its size", "The driver has the same length and gate voltage as the mirror. That way the first stage’s output rests at the right voltage by itself.",
+      `I = ${unit(g.gm, "S")} / ${digits(g.gmid)} per volt = <b>${A(c.second_current)}</b><br>W = ${A(c.second_current)} / ${A(g.id / g.width)} per µm = <b>${digits(g.width)} µm</b>`],
+    ["Gain decides the length", "Each stage’s gain is its g<sub>m</sub>/I<sub>D</sub> over what leaks away. The two gains multiply.",
+      `First: ${digits(c.gmid)} / (${digits(g1)} + ${digits(g3)}) = ${digits(c.first_gain)}×<br>Second: ${digits(g.gmid)} / (${digits(g6)} + ${digits(g7)}) = ${digits(c.second_gain)}×<br>Together: <b>${digits(c.gain)}×</b>`],
+    ["Add the resistor", "The capacitor also lets some signal skip past the driver, which costs phase margin. A resistor of 1/g<sub>m</sub> in series cancels that.",
+      `R<sub>Z</sub> = 1 / ${unit(g.gm, "S")} = <b>${unit(c.resistor, "Ω")}</b>`]
+  ].map(([t, why, sum]) => `<li><div><strong>${t}</strong><br>${why}</div><div class="sum">${sum}</div></li>`).join("");
+}
+
+function opampPlots(d) {
+  const r = d.response, f = r.map(p => p[0]), s = d.sim;
+  const lo = Math.floor(Math.log10(f[0])), hi = 10, x = v => X((Math.log10(v) - lo) / (hi - lo));
+  const every = Math.ceil((hi - lo) / 6), xt = [];
+  for (let n = hi; n >= lo; n -= every) xt.unshift([(n - lo) / (hi - lo), unit(10 ** n, "Hz").replace(/\.0+ /, " ")]);
+  const dot = y => s.speed === null ? "" : `<circle cx="${x(s.speed)}" cy="${y}" r="6" fill="${SIM}" stroke="#fff" stroke-width="2"/>`;
+  const rest = "Point at the plot to read values.";
+
+  const top = Math.ceil(Math.log10(r[0][1])), y = v => Y((Math.log10(v) + 3) / (top + 3)), yt = [];
+  for (let n = -3; n <= top; n++) yt.push([(n + 3) / (top + 3), n < 0 ? String(10 ** n) : (10 ** n).toLocaleString("en-US"), n === 0]);
+  $("o-gain-plot").innerHTML = frame(xt, yt, "Frequency", "Gain", path(r.map(p => [x(p[0]), y(p[1])]), SIM) + dot(y(1)));
+  hover($("o-gain-plot"), $("o-gain-read"), f.length, i => x(f[i]), i => `${unit(f[i], "Hz")}: ${digits(r[i][1])}×`, rest);
+
+  const v = q => Y((q + 270) / 270);
+  $("o-phase-plot").innerHTML = frame(xt, [-270, -225, -180, -135, -90, -45, 0].map(q => [(q + 270) / 270, `${q}°`.replace("-", "−"), q === -180]),
+    "Frequency", "Phase", path(r.map(p => [x(p[0]), v(p[2])]), SIM) +
+    `<text x="${X(.02)}" y="${v(-180) - 6}">Feedback turns against itself at −180°</text>` + (s.speed === null ? "" : dot(v(s.phase_margin - 180))));
+  hover($("o-phase-plot"), $("o-phase-read"), f.length, i => x(f[i]), i => `${unit(f[i], "Hz")}: ${r[i][2].toFixed(0)}°`.replace("-", "−"),
+    s.phase_margin === null ? rest : `The dot is ${Math.round(s.phase_margin)}° above −180°. That is the phase margin.`);
+
+  const w = d.step, end = w.at(-1)[0], [scale, name] = [[1, "s"], [1e3, "ms"], [1e6, "µs"], [1e9, "ns"]].find(([q]) => end * q >= 2) || [1e12, "ps"];
+  const last = end * scale, mag = 10 ** Math.floor(Math.log10(last)), gap = [0.2, 0.5, 1, 2].map(q => q * mag).find(q => last / q <= 6);
+  const tx = t => X(t / end), vy = q => Y((q - 0.95) / 0.3), tt = [];
+  for (let q = 0; q <= last; q += gap) tt.push([q / last, String(+q.toPrecision(3))]);
+  $("o-step-plot").innerHTML = frame(tt, [0.95, 1, 1.05, 1.1, 1.15, 1.2, 1.25].map(q => [(q - 0.95) / 0.3, q.toFixed(2)]),
+    `Time, ${name}`, "Voltage, V", path(w.map(p => [tx(p[0]), vy(p[1])]), INK) + path(w.map(p => [tx(p[0]), vy(p[2])]), SIM));
+  hover($("o-step-plot"), $("o-step-read"), w.length, i => tx(w[i][0]),
+    i => `${unit(w[i][0], "s")}: input ${w[i][1].toFixed(3)} V, output ${w[i][2].toFixed(3)} V`, rest);
+}
+
 /* ---------- asking for a simulation ---------- */
 function page(id, address, fields, draw) {
   const view = $(id), box = view.querySelector(".problem");
@@ -703,8 +885,9 @@ const sizing = page("view-size", "size", { gain: "t-gain", bandwidth: "t-bandwid
 const byHand = page("view-hand", "design", { current: "current", width: "width", length: "length", load: "load" }, show);
 
 const pairs = page("view-pair", "pair", { gain: "p-gain", speed: "p-speed", load: "p-load", gmid: "p-gmid" }, showPair);
+const opamps = page("view-opamp", "opamp", { gain: "o-gain", speed: "o-speed", load: "o-load", margin: "o-margin", gmid: "o-gmid" }, showOpamp);
 
-for (const [table, tool] of [["z-lengths", sizing], ["p-lengths", pairs]]) {
+for (const [table, tool] of [["z-lengths", sizing], ["p-lengths", pairs], ["o-lengths", opamps]]) {
   $(table).addEventListener("change", e => tool.also({ length: Number(e.target.value) }));
   $(table).addEventListener("click", e => {
     const input = e.target.closest("tr").querySelector("input");
@@ -714,7 +897,8 @@ for (const [table, tool] of [["z-lengths", sizing], ["p-lengths", pairs]]) {
 
 const AMPLIFIER = ["Common-source amplifier", "One transistor, one resistor, 1.8 V supply."];
 const TABS = { size: [sizing, ...AMPLIFIER], hand: [byHand, ...AMPLIFIER],
-  pair: [pairs, "Differential pair", "Amplifies the difference between two inputs. 1.8 V supply."] };
+  pair: [pairs, "Differential pair", "Amplifies the difference between two inputs. 1.8 V supply."],
+  opamp: [opamps, "Two-stage op-amp", "A differential pair followed by a second amplifier. 1.8 V supply."] };
 const names = Object.keys(TABS), seen = new Set(["size"]);
 function open(name) {
   for (const n of names) {

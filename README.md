@@ -1,6 +1,6 @@
 # Analog Design Tool
 
-A Windows app for learning and doing analog circuit design. It has three tools:
+A Windows app for learning and doing analog circuit design. It has four tools:
 
 - **Size an amplifier.** Enter the gain, bandwidth and load you need. The app
   finds transistor sizes that reach them, simulates the one you choose, and shows the
@@ -10,10 +10,13 @@ A Windows app for learning and doing analog circuit design. It has three tools:
 - **Size a differential pair.** Enter the gain, speed and load. The app sizes the input
   stage of an op-amp, simulates it, and shows how well it ignores signals that are the
   same on both inputs.
+- **Size an op-amp.** Enter the gain, speed, load and phase margin. The app sizes a
+  two-stage op-amp for the least current, then shows its gain, phase and step response.
 
-Version 0.3 covers two circuits: the common-source amplifier and the differential pair.
+Version 0.4 covers three circuits: the common-source amplifier, the differential pair and
+the two-stage op-amp.
 
-![The app sizing a differential pair for a gain of 40 at 10 MHz](docs/screenshot.png)
+![The app sizing an op-amp for a gain of 1000 at 10 MHz](docs/screenshot.png)
 
 ## Install
 
@@ -33,11 +36,13 @@ You need Python 3.8 or newer and [ngspice](https://ngspice.sourceforge.io/downlo
     python app.py            opens the app window
     python sizing.py         sizes an amplifier and prints the result as text
     python diffpair.py       sizes a differential pair and prints the result as text
+    python opamp.py          sizes a two-stage op-amp and prints the result as text
     python amplifier.py      prints the hand comparison as text
     python test_sizing.py    checks the amplifier calculator against simulations
     python test_diffpair.py  checks the differential pair calculator the same way
+    python test_opamp.py     checks the op-amp calculator the same way
 
-Add `--help` to `sizing.py`, `diffpair.py` or `amplifier.py` for their options.
+Add `--help` to any of the calculators for its options.
 
 `amplifier.py` also saves a plot if matplotlib is installed.
 
@@ -48,6 +53,7 @@ Add `--help` to `sizing.py`, `diffpair.py` or `amplifier.py` for their options.
 | `amplifier.py` | The hand equations and the simulations. Start reading here. |
 | `sizing.py` | The sizing calculator, using the gm/ID method |
 | `diffpair.py` | The differential pair calculator |
+| `opamp.py` | The two-stage op-amp calculator |
 | `make_table.py` | Simulates transistors to make the tables the calculators read |
 | `app.py` | Opens the window and connects it to the tools |
 | `ui.html` | Everything you see in the window |
@@ -55,6 +61,7 @@ Add `--help` to `sizing.py`, `diffpair.py` or `amplifier.py` for their options.
 | `docs/step-1-by-hand.md` | A refresher and a design to work out on paper |
 | `docs/step-2-sizing.md` | How sizing works, with an example to work out |
 | `docs/step-4a-differential-pair.md` | How the differential pair works, with an example |
+| `docs/step-4b-op-amp.md` | How the op-amp works, with an example |
 | `HANDOFF.md` | Where the project stands and how to continue it |
 | `packaging/build_windows.py` | Builds the installer |
 
