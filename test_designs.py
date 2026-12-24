@@ -18,6 +18,7 @@ import corners
 import designs
 import diffpair
 import filter as lowpass
+import mirror
 import mismatch
 import noise
 import opamp
@@ -31,7 +32,9 @@ CASES = {
     "filter": ({"cutoff": 1, "q": 0.707, "cap": 1, "load": 1, "within": 5},
                lowpass.run_filter),
     "chain": ({"kind": 2, "shape": 0, "order": 2, "cutoff": 0.1, "upper": 1, "within": 5,
-               "cap": 1, "load": 1}, cascade.run_chain)}
+               "cap": 1, "load": 1}, cascade.run_chain),
+    "mirror": ({"input": 10, "output": 20, "low": 0.5, "within": 2, "random": 5, "cascode": 1},
+               mirror.run_mirror)}
 
 
 class Designs(unittest.TestCase):
@@ -61,6 +64,9 @@ class Designs(unittest.TestCase):
                 d, sim = result["chosen"], result["sim"]
                 self.assertTrue(designs.export(f"My {tool}", tool, asked, d, sim, {}))
                 found = self.run_exported(f"My {tool}")
+                if tool == "mirror":
+                    self.assertAlmostEqual(found["output"] / sim["output"], 1, delta=0.002)
+                    continue
                 self.assertAlmostEqual(found.get("v(out)", found.get("v(out2)")), sim["vout"], delta=0.002)
                 self.assertAlmostEqual(found["gain"] / sim["gain"], 1, delta=0.005)
                 if tool == "size":
@@ -87,11 +93,12 @@ class Designs(unittest.TestCase):
         for tool, (asked, run) in CASES.items():
             with self.subTest(tool=tool):
                 result = run(*asked.values())
-                d, sim, load = result["chosen"], result["sim"], asked["load"]
-                checks = {"everywhere": {"rows": corners.sweep(tool, d, load)},
-                          "noise": noise.check(tool, d, load)}
+                d, sim, load = result["chosen"], result["sim"], asked.get("load", 0)
+                checks = {"everywhere": {"rows": corners.sweep(tool, d, load)}}
+                if tool in noise.GROUPS:
+                    checks["noise"] = noise.check(tool, d, load)
                 if tool in mismatch.CIRCUITS:
-                    checks["mismatch"] = mismatch.check(tool, d, sim["vout"])
+                    checks["mismatch"] = mismatch.check(tool, d, sim.get("vout", 0.9))
                 page = designs.report("A <b> & c", tool, asked, d, sim, checks)
                 self.assertIn("A &lt;b&gt; &amp; c", page)
                 self.assertIn("125 °C, fast and slow", page)

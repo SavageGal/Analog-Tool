@@ -1,14 +1,14 @@
 # Handoff
 
-Updated for version 0.14.0, 24 December 2026. Update this file with every build.
+Updated for version 0.15.0, 24 December 2026. Update this file with every build.
 
 ## Where things stand
 
 - **Goal:** an efficient Windows app for learning and doing analog circuit design,
   which anyone can download.
-- **Latest build:** 0.14.0 adds high-pass, band-pass and multi-stage filters. Since 0.4.0, GitHub tests each version on
+- **Latest build:** 0.15.0 adds the current mirror, simple and cascode. Since 0.4.0, GitHub tests each version on
   real Windows and publishes it by itself.
-- **Next:** add what other tools offer and this one lacks. Next up is more circuits, starting with the current mirror.
+- **Next:** add what other tools offer and this one lacks. Next up is a cascode op-amp, which gets more gain from one stage. It needs tables at more drain voltages.
 
 | Step | What | State |
 |---|---|---|
@@ -27,7 +27,8 @@ Updated for version 0.14.0, 24 December 2026. Update this file with every build.
 | 10 | Change a size and see what happens, and show the output swing | Done, 0.12.0 |
 | 11 | Variation in the supply, resistors and capacitors | Done, 0.13.0 |
 | 12 | More filters: high-pass, band-pass, higher orders, named shapes | Done, 0.14.0 |
-| 13 | More circuits: current mirror first | Next |
+| 13 | Current mirror, simple and cascode | Done, 0.15.0 |
+| 14 | Cascode op-amp | Next |
 
 ## How it works
 
@@ -65,6 +66,10 @@ op-amp's input, which is taken off the smaller capacitor.
 For filters with several stages, `cascade.py` gets each stage's frequency and Q from the shape, and splits the allowed error
 between the stages in proportion to Q. The resistors of the next stage also load an op-amp, so they are counted
 as extra capacitance. The app calls this tool `chain`. A band-pass is the high-pass stages followed by the low-pass ones.
+
+For the current mirror, `mirror.py` gets widths and the random error from `sink_table.json`, and lists designs from the smallest
+up. The steady error depends on the whole curve, so it simulates them 20 at a time until one passes. It has no noise or
+tolerance check. With "Reach the targets everywhere", it aims for a lower output voltage when the hot transistors run out of it.
 
 After each design, the page asks for `/everywhere`. `corners.py` then simulates the same design
 with SKY130's tt, ff, ss, fs and sf models at -40, 27 and 125 degrees. `amplifier.conditions`
@@ -130,7 +135,7 @@ version back, don't push the new `VERSION` yet.
 
 ## Testing
 
-Run `test_sizing.py`, `test_diffpair.py`, `test_opamp.py`, `test_filter.py`, `test_cascade.py`,
+Run `test_sizing.py`, `test_diffpair.py`, `test_opamp.py`, `test_filter.py`, `test_cascade.py`, `test_mirror.py`,
 `test_corners.py`, `test_mismatch.py`, `test_noise.py`, `test_designs.py`, `test_charts.py`,
 `test_change.py` and `test_tolerance.py` first. The first four size 20 to 25
 random targets and simulate every one.

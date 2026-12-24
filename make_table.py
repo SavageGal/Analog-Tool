@@ -10,6 +10,7 @@ Each table holds one transistor doing one job, with the voltages it has in that 
     nfet    the amplifier's NMOS: source at ground, drain at 0.9 V
     pair    an NMOS of the differential pair: gate and drain fixed, source moves
     mirror  a PMOS of the current mirror: gate tied to drain
+    sink    an NMOS that copies a current: source at ground, drain at 0.9 V, long
     driver  a PMOS in the op-amp's second stage: drain at the op-amp's output
 A name that ends in _hot is for the conditions where most gain is lost: 125 degrees, with
 slow NMOS and fast PMOS transistors.
@@ -21,7 +22,7 @@ a table stores:
     gds   how much the current changes with drain voltage, S
     cdd   capacitance the transistor itself adds at the drain, F
     cgg   capacitance of its gate, F (not in the _hot tables)
-    match how alike two of them are, 1/V^2 (pair and mirror only). One over its square root
+    match how alike two of them are, 1/V^2 (pair, mirror and sink only). One over its square root
           is the standard deviation of the gate voltage that gives a certain current. In
           this form it grows with width, like the others.
 """
@@ -54,6 +55,8 @@ JOBS = {
     "mirror": (PMODEL, PFET, PFET_WIDTHS, PAIR_LENGTHS,
                (0.2, 1.2), lambda v: (VDD - v, VDD - v, VDD)),
 }
+JOBS["sink"] = (MODEL, NFET, NFET_WIDTHS, [0.35, 0.5, 0.7, 1, 1.5, 2, 3, 4, 6, 8],
+                (0.3, 1.3), lambda v: (VDD / 2, v, 0))
 # Hot transistors need less gate voltage, so these tables start lower
 JOBS["pair_hot"] = JOBS["pair"][:4] + ((0.2, 1.1), JOBS["pair"][5])
 JOBS["mirror_hot"] = JOBS["mirror"][:4] + ((0.05, 1.2), JOBS["mirror"][5])
@@ -92,7 +95,7 @@ def characterize(job, width, length):
     if any(len(column) != len(steps) for column in columns):
         raise SpiceError(f"{name} has the wrong number of points")
     names = (*keys, "cdd")
-    if job in ("pair", "mirror"):
+    if job in ("pair", "mirror", "sink"):
         from mismatch import spread             # it needs this file, so not at the top
         names += ("match",)
         columns.append([(gm / s) ** 2 for gm, s in zip(

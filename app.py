@@ -31,6 +31,7 @@ import corners
 import designs
 import diffpair
 import filter as lowpass
+import mirror
 import mismatch
 import noise
 import opamp
@@ -69,12 +70,12 @@ def clean(value):
     return value
 
 
-CHECKS = {"mismatch": lambda tool, last: mismatch.check(tool, last["design"], last["sim"]["vout"]),
-          "noise": lambda tool, last: noise.check(tool, last["design"], last["asked"]["load"]),
+CHECKS = {"mismatch": lambda tool, last: mismatch.check(tool, last["design"], last["sim"].get("vout", 0.9)),
+          "noise": lambda tool, last: noise.check(tool, last["design"], last["asked"].get("load", 0)),
           "everywhere": lambda tool, last: {
-              "rows": corners.sweep(tool, last["design"], last["asked"]["load"])},
+              "rows": corners.sweep(tool, last["design"], last["asked"].get("load", 0))},
           "tolerance": lambda tool, last: tolerance.sweep(tool, last["design"],
-                                                          last["asked"]["load"])}
+                                                          last["asked"].get("load", 0))}
 
 
 def check(tool, last, kind):
@@ -156,7 +157,7 @@ class Handler(BaseHTTPRequestHandler):
         problem = change.check_changes(tool, changes)
         if problem:
             return self.reply({"error": problem})
-        load = last["asked"]["load"]
+        load = last["asked"].get("load", 0)
         try:
             with one_sweep:
                 if "before" not in last:
@@ -199,9 +200,10 @@ class Handler(BaseHTTPRequestHandler):
                 path = designs.export(name, asked["tool"], last["asked"], changed["design"],
                                       changed["sim"], {}, replace, changed=True)
             else:
+                has = {"everywhere": corners.TARGETS, "mismatch": mismatch.CIRCUITS,
+                       "noise": noise.GROUPS, "tolerance": tolerance.PARTS}
                 for kind in CHECKS:                 # the report needs all that apply
-                    if (asked["tool"] in corners.TARGETS
-                            and (kind != "mismatch" or asked["tool"] in mismatch.CIRCUITS)):
+                    if asked["tool"] in has[kind]:
                         check(asked["tool"], last, kind)
                 path = designs.export(name, asked["tool"], last["asked"], last["design"],
                                       last["sim"], last["checks"], replace)
@@ -240,7 +242,9 @@ class Handler(BaseHTTPRequestHandler):
                                      lowpass.check_targets, lowpass.run_filter),
                 f"/{TOKEN}/chain": (("kind", "shape", "order", "cutoff", "upper", "within",
                                      "cap", "load"),
-                                    cascade.check_targets, cascade.run_chain)}
+                                    cascade.check_targets, cascade.run_chain),
+                f"/{TOKEN}/mirror": (("input", "output", "low", "within", "random", "cascode"),
+                                     mirror.check_targets, mirror.run_mirror)}
         if self.path not in jobs:
             return self.send(404, b"{}")
         names, check, run = jobs[self.path]

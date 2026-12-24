@@ -1,5 +1,12 @@
 # Changes
 
+## 0.15.0
+
+- New page: size a current mirror. Enter the currents, the lowest output voltage and the errors you can accept.
+- Choose a simple mirror or a cascode, which holds the current much steadier.
+- Includes 200 random copies, and the hot, cold, fast and slow check.
+- New guide on mirrors, with an example to work out on paper.
+
 ## 0.14.0
 
 - New page: more filters. Low-pass, high-pass and band-pass, with up to three stages for each edge.

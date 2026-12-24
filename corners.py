@@ -20,6 +20,7 @@ from contextvars import copy_context
 import cascade
 import diffpair
 import filter as lowpass
+import mirror
 import opamp
 from amplifier import MODEL, NFET, VDD, SpiceError, conditions, corner, run_spice
 
@@ -71,13 +72,14 @@ SIMULATE = {"size": amplifier,
             "pair": lambda d, load_c: diffpair.simulate(d, load_c)[0],
             "opamp": lambda d, load_c: opamp.simulate(d, load_c)[0],
             "filter": lambda d, load_c: lowpass.simulate(d, load_c)[0],
-            "chain": lambda d, load_c: cascade.simulate(d, load_c)[0]}
+            "chain": lambda d, load_c: cascade.simulate(d, load_c)[0],
+            "mirror": lambda d, load_c: mirror.simulate(d)[0]}
 
 
 def sweep(tool, design, load):
     """One result per combination. `load` is in pF."""
-    # The amplifier has no PMOS, so the mixed corners would tell it nothing new
-    corners = CORNERS[:3] if tool == "size" else CORNERS
+    # These have no PMOS, so the mixed corners would tell them nothing new
+    corners = CORNERS[:3] if tool in ("size", "mirror") else CORNERS
 
     def one(kind, degrees):
         conditions.set((kind, degrees))
@@ -101,7 +103,8 @@ TARGETS = {"size": [("gain", "gain", 1), ("bandwidth", "bandwidth", 1e6)],
            "pair": [("gain", "gain", 1), ("speed", "speed", 1e6)],
            "opamp": [("gain", "gain", 1), ("speed", "speed", 1e6),
                      ("margin", "phase_margin", 1)],
-           "filter": [("within", "error", 0.01)], "chain": [("within", "error", 0.01)]}
+           "filter": [("within", "error", 0.01)], "chain": [("within", "error", 0.01)],
+           "mirror": [("within", "error", 0.01)]}
 TRIES = 8
 CLOSE = 0.995                           # near enough to count as reached
 
@@ -156,7 +159,10 @@ def design_for_all(tool, run, check, asked, extra):
             aim = {k: tidy(math.sqrt(aim[k] * usable[k])) for k in aim}  # go halfway back
             continue
         usable = aim
-        rows = sweep(tool, result["chosen"], asked["load"])
+        if tool == "mirror":            # judge it by what was asked, not by the aim
+            result["chosen"].update(low=asked["low"], within=asked["within"] / 100)
+            result["asked_low"] = asked["low"]
+        rows = sweep(tool, result["chosen"], asked.get("load", 0))
         got = {target: worst(rows, target, key, unit) for target, key, unit in TARGETS[tool]}
         reached = min(share(target, asked[target], got[target]) for target in got)
         stuck = 0 if reached > best_share + 0.01 else stuck + 1
@@ -164,6 +170,9 @@ def design_for_all(tool, run, check, asked, extra):
             best, best_share = {**result, "aim": aim, "rows": rows}, reached
         if reached >= CLOSE or stuck == 2:
             break
+        if tool == "mirror" and any(row["works"] > asked["low"] for row in rows):
+            aim = {**aim, "low": tidy(aim["low"] * 0.9)}        # it runs out of voltage
+            continue
         aim = {**aim, **{target: next_aim(target, asked[target], got[target], aim[target])
                          for target in got}}
     return best

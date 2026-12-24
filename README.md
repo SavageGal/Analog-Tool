@@ -1,12 +1,14 @@
 # Analog Design Tool
 
-A Windows app for learning and doing analog circuit design. It has seven tools:
+A Windows app for learning and doing analog circuit design. It has eight tools:
 
 - **Size an amplifier.** Enter the gain, bandwidth and load you need. The app
   finds transistor sizes that reach them, simulates the one you choose, and shows the
   steps.
 - **Check an amplifier by hand.** Enter a transistor's current and size. The app works out the
   amplifier with the textbook equations and shows how close they come to a simulation.
+- **Size a current mirror.** Enter a reference and an output current, and how accurate the copy should be. The app sizes a
+  simple mirror or a cascode, and shows how its errors come about.
 - **Size a differential pair.** Enter the gain, speed and load. The app sizes the input
   stage of an op-amp, simulates it, and shows how well it ignores signals that are the
   same on both inputs.
@@ -30,7 +32,7 @@ On the differential pair and op-amp pages, you can also change any size and see 
 You can save a design and open it again, or export it with its transistor models and a one-page report, to run in ngspice
 without this app.
 
-Version 0.14 covers four circuits: the common-source amplifier, the differential pair, the
+Version 0.15 covers five circuits: the common-source amplifier, the current mirror, the differential pair, the
 two-stage op-amp and Sallen-Key filters.
 
 ![The app designing a 1 MHz low-pass filter](docs/screenshot.png)
@@ -53,6 +55,7 @@ You need Python 3.8 or newer and [ngspice](https://ngspice.sourceforge.io/downlo
     python app.py            opens the app window
     python sizing.py         sizes an amplifier and prints the result as text
     python diffpair.py       sizes a differential pair and prints the result as text
+    python mirror.py         sizes a current mirror and prints the result as text
     python opamp.py          sizes a two-stage op-amp and prints the result as text
     python filter.py         designs a low-pass filter and prints the result as text
     python cascade.py        designs a filter with several stages, and prints it as text
@@ -62,6 +65,7 @@ You need Python 3.8 or newer and [ngspice](https://ngspice.sourceforge.io/downlo
     python test_opamp.py     checks the op-amp calculator the same way
     python test_filter.py    checks the filter calculator the same way
     python test_cascade.py   checks filters with several stages, and their shapes
+    python test_mirror.py    checks the current mirror calculator
     python test_corners.py   checks the simulations in heat and cold
     python test_mismatch.py  checks the random differences between transistors
     python test_noise.py     checks the noise
@@ -83,6 +87,7 @@ Add `--help` to any of the calculators for its options.
 | `amplifier.py` | The hand equations and the simulations. Start reading here. |
 | `sizing.py` | The sizing calculator, using the gm/ID method |
 | `diffpair.py` | The differential pair calculator |
+| `mirror.py` | The current mirror calculator |
 | `opamp.py` | The two-stage op-amp calculator |
 | `filter.py` | The active filter calculator |
 | `cascade.py` | The calculator for filters with several stages |
@@ -110,6 +115,7 @@ Add `--help` to any of the calculators for its options.
 | `docs/step-10-change-a-size.md` | Experiments with changing sizes |
 | `docs/step-11-parts-that-are-off.md` | How the other parts vary, with an example |
 | `docs/step-12-more-filters.md` | Stages, shapes, high-pass and band-pass, with an example |
+| `docs/step-13-current-mirror.md` | How a current mirror works, with an example |
 | `HANDOFF.md` | Where the project stands and how to continue it |
 | `CHANGELOG.md` | What changed in each version |
 | `packaging/build_windows.py` | Builds the installer |

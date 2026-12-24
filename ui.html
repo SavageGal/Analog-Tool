@@ -189,6 +189,7 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
   <nav role="tablist" aria-label="Tools">
     <button type="button" role="tab" id="tab-size" aria-controls="view-size" aria-selected="true">Size an amplifier</button>
     <button type="button" role="tab" id="tab-hand" aria-controls="view-hand" aria-selected="false" tabindex="-1">Check an amplifier by hand</button>
+    <button type="button" role="tab" id="tab-mirror" aria-controls="view-mirror" aria-selected="false" tabindex="-1">Size a current mirror</button>
     <button type="button" role="tab" id="tab-pair" aria-controls="view-pair" aria-selected="false" tabindex="-1">Size a differential pair</button>
     <button type="button" role="tab" id="tab-opamp" aria-controls="view-opamp" aria-selected="false" tabindex="-1">Size an op-amp</button>
     <button type="button" role="tab" id="tab-filter" aria-controls="view-filter" aria-selected="false" tabindex="-1">Design a filter</button>
@@ -312,6 +313,76 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
     <ol id="steps"></ol>
   </section>
 
+  </div>
+
+  <div id="view-mirror" role="tabpanel" aria-labelledby="tab-mirror" hidden>
+  <div class="problem" role="alert" hidden></div>
+  <div class="bench">
+    <form autocomplete="off">
+      <label>Reference current
+        <span class="field"><input id="m-input" inputmode="decimal" value="10"><span>µA</span></span></label>
+      <label>Output current
+        <span class="field"><input id="m-output" inputmode="decimal" value="20"><span>µA</span></span></label>
+      <label>Lowest output voltage
+        <span class="field"><input id="m-low" inputmode="decimal" value="0.3"><span>V</span></span></label>
+      <label>Largest steady error
+        <span class="field"><input id="m-within" inputmode="decimal" value="5"><span>%</span></span></label>
+      <label>Largest random error
+        <span class="field"><input id="m-random" inputmode="decimal" value="5"><span>%</span></span></label>
+      <label>Circuit
+        <span class="field"><select id="m-cascode"><option value="0">Simple</option><option value="1">Cascode, steadier</option></select></span></label>
+      <div class="try">
+        <h2>Try these</h2>
+        <button type="button" data-set="10,20,0.3,5,5,0">Starting design</button>
+        <button type="button" data-set="10,20,0.15,5,5,0">Works at a lower voltage</button>
+        <button type="button" data-set="10,20,0.3,5,2,0">Better matched</button>
+        <button type="button" data-set="10,20,0.5,1,5,1">Very steady</button>
+        <button type="button" data-set="100,20,0.3,5,5,0">Divide by 5</button>
+      </div>
+    </form>
+    <div class="schematic live"><svg viewBox="0 0 480 400" role="img" aria-label="Current mirror: a reference transistor whose gate voltage also drives the output transistor">
+      <g class="wire">
+        <path d="M140 60V100M140 340H340M240 340V362M220 362H260M228 369H252M235 376H245"/>
+        <path d="M140 100V250M140 290V340M340 290V340M168 235V305M180 240V300M312 235V305M300 240V300M168 250H140M168 290H140M312 250H340M312 290H340M180 270H300"/>
+        <path d="M154 285l-12 5 12 5M326 285l12 5-12 5"/>
+        <path d="M340 250V100M240 270V210H140" id="m-plain"/>
+      </g>
+      <g class="wire" id="m-top"><path d="M340 250V200M340 160V100M312 145V215M300 150V210M312 160H340M312 200H340M300 180H180M168 145V215M180 150V210M326 195l12 5-12 5M154 195l-12 5 12 5M168 160H140M168 200H140M262 180V152M140 120H210V270"/></g>
+      <g fill="#18241d"><circle cx="140" cy="210" r="4" id="m-dot"/><circle cx="240" cy="270" r="4" id="m-dot2"/><circle cx="240" cy="340" r="4"/></g>
+      <g fill="#e9f1e4" stroke="#18241d" stroke-width="2.2"><circle cx="340" cy="95" r="5"/><circle cx="140" cy="78" r="18"/></g>
+      <path d="M140 68V88M135 82l5 7 5-7" fill="none" stroke="#18241d" stroke-width="2.2"/>
+      <text x="140" y="28" text-anchor="middle">Reference</text><text x="140" y="50" text-anchor="middle" class="value" id="m-ref"></text>
+      <text x="340" y="50" text-anchor="middle">Output</text><text x="340" y="74" text-anchor="middle" class="value" id="m-out"></text>
+      <text x="126" y="258" text-anchor="end" id="m-left-units"></text><text x="126" y="280" text-anchor="end" class="value" id="m-left"></text>
+      <text x="354" y="258" id="m-right-units"></text><text x="354" y="280" class="value" id="m-right"></text>
+      <text x="240" y="292" text-anchor="middle" id="m-gate"></text>
+      <text x="354" y="172" class="cascode">Cascodes</text><text x="354" y="194" class="value cascode" id="m-cas"></text>
+      <text x="262" y="144" text-anchor="middle" class="cascode" id="m-bias"></text>
+    </svg></div>
+    <section class="results live">
+      <h2>How good is the copy?</h2>
+      <table>
+        <thead><tr><th scope="col">Result</th><th scope="col">Target</th>
+          <th scope="col"><i class="key sim"></i>Simulated</th></tr></thead>
+        <tbody id="m-rows"></tbody>
+      </table>
+      <p class="verdict" id="m-verdict" aria-live="polite"></p>
+    </section>
+  </div>
+  <div class="plots live">
+    <section class="plot"><h2>Output current at each output voltage</h2>
+      <p class="legend"><span><i class="key hand"></i>Wanted</span><span><i class="key sim"></i>Simulated</span></p>
+      <div id="m-plot"></div><p class="readout" id="m-read"></p></section>
+    <section class="plot"><h2>The same, as an error</h2>
+      <p class="legend"><span><i class="key sim"></i>Simulated</span><span>The dashed lines are your limits</span></p>
+      <div id="m-error-plot"></div><p class="readout" id="m-error-read"></p></section>
+  </div>
+  <section class="working live">
+    <h2>How the sizes were found</h2>
+    <p>The left transistor finds the gate voltage at which it carries exactly the reference current. The right one gets the
+      same gate voltage, so it carries the same current for every unit it has.</p>
+    <ol id="m-steps"></ol>
+  </section>
   </div>
 
   <div id="view-pair" role="tabpanel" aria-labelledby="tab-pair" hidden>
@@ -905,29 +976,43 @@ function offsetStep(c) {
     `Pair: √2 × ${mV(one, 3)} = ${mV(Math.SQRT2 * one, 3)}<br>Mirror: √2 × ${mV(other, 3)} × ${digits(ratio)} = ${mV(Math.SQRT2 * other * ratio, 3)}<br>Together: ${mV(c.offset, 3)}. Three times that covers 997 of 1,000 circuits: <b>±${mV(3 * c.offset)}</b>`];
 }
 
-function showChance(box, d, wanted, more) {
-  const v = more.offsets.map(q => q * 1e3), far = Math.max(...v.map(Math.abs));
+function histogram(box, v, limit, axis, u, called) {
+  const far = Math.max(...v.map(Math.abs));
   const power = 10 ** Math.floor(Math.log10(far / 5)), bin = [1, 2, 5, 10].map(n => n * power).find(n => 7.5 * n >= far);
   const count = Array.from({ length: 15 }, (_, i) => v.filter(q => Math.floor(q / bin + 7.5) === i).length);
   const top = Math.ceil(Math.max(...count) / 10) * 10, gap = top > 60 ? 20 : 10, x = q => X((q / bin + 7.5) / 15);
   const name = q => String(+q.toPrecision(3)).replace("-", "−"), plot = box.querySelector(".plot > div");
   const line = (q, color) => `<path d="M${x(q)} ${Y(0)}V${Y(1)}" stroke="${color}" stroke-dasharray="7 5"/>`;
-  const limit = 3 * more.spread * 1e3;
   plot.innerHTML = frame([-6, -4, -2, 0, 2, 4, 6].map(n => [(n + 7.5) / 15, name(n * bin)]),
-    Array.from({ length: top / gap + 1 }, (_, n) => [n * gap / top, String(n * gap)]), "Offset, mV", "Circuits",
+    Array.from({ length: top / gap + 1 }, (_, n) => [n * gap / top, String(n * gap)]), axis, "Circuits",
     count.map((n, i) => n ? `<rect x="${X(i / 15) + 1}" width="${X(1 / 15) - X(0) - 2}" y="${Y(n / top)}" height="${Y(0) - Y(n / top)}" fill="${SIM}"/>` : "").join("") +
     line(-limit, INK) + line(limit, INK));
   hover(plot, box.querySelector(".readout"), 15, i => X((i + .5) / 15),
-    i => `${name((i - 7.5) * bin)} to ${name((i - 6.5) * bin)} mV: ${count[i]} of ${v.length} circuits`,
-    `The dashed lines are ±${mV(limit / 1e3)}, which 997 of 1,000 circuits should stay within.`);
-
+    i => `${name((i - 7.5) * bin)} to ${name((i - 6.5) * bin)}${u}: ${count[i]} of ${v.length} circuits`,
+    `The dashed lines are ±${called}, which 997 of 1,000 circuits should stay within.`);
+}
+function shareRows(box, shares) {
+  box.querySelector("tbody").innerHTML = shares.map(([kind, area, part]) =>
+    `<tr><td>${kind}</td><td>${digits(area)} µm²</td><td>${part < 0.01 ? "Under 1%" : Math.round(part * 100) + "%"}</td></tr>`).join("");
+  return shares.reduce((a, b) => b[2] > a[2] ? b : a)[0].toLowerCase();
+}
+function showLuck(box, d, wanted, more) {
+  const c = d.chosen, all = 3 * more.spread, one = c.unit.width * c.length, met = all * 100 <= wanted * 1.01;
+  histogram(box, more.offsets.map(q => q * 100), all * 100, "Error in the output current, %", "%", percent(all));
+  const part = n => (more.parts[n] || 0) ** 2 / more.spread ** 2;
+  const most = shareRows(box, [["Reference side", one * c.p, part("m1")], ["Output side", one * c.q, part("m2")],
+    ...(c.cascode ? [["Cascodes, together", c.cascode.width * 0.5 * (c.p + c.q), part("m3") + part("m4")]] : [])]);
+  box.querySelector(".said").innerHTML = `Nearly all mirrors come within <b>±${percent(all)}</b>, on top of the steady error. <span class="${met ? "met" : "far"}">${met ? "That is within" : "✕ That is over"} your limit of ±${wanted}%.</span> By hand it was ±${percent(3 * c.random)}.` +
+    (c.p !== c.q ? ` Most of it comes from the ${most}, which has fewer units to average.` : " Both sides matter equally, because they are the same size.");
+}
+function showChance(box, d, wanted, more) {
+  histogram(box, more.offsets.map(q => q * 1e3), 3 * more.spread * 1e3, "Offset, mV", " mV", mV(3 * more.spread));
+  const name = q => String(+q.toPrecision(3));
   const kinds = [["Pair", ["m1", "m2"], d.chosen.pair, d.chosen.length], ["Mirror", ["m3", "m4"], d.chosen.mirror, d.chosen.mirror.length],
     ["Tail", ["m5"], d.chosen.tail, 1], ["Driver", ["m6"], d.chosen.driver, d.chosen.driver?.length], ["Current source", ["m7"], d.chosen.source, 1]];
   const shares = kinds.filter(k => k[2]).map(([kind, names, t, long]) => [kind, t.width * long,
     names.reduce((sum, n) => sum + more.parts[n] ** 2, 0) / more.spread ** 2]);
-  box.querySelector("tbody").innerHTML = shares.map(([kind, area, part]) =>
-    `<tr><td>${kind}</td><td>${digits(area)} µm²</td><td>${part < 0.01 ? "Under 1%" : Math.round(part * 100) + "%"}</td></tr>`).join("");
-  const most = shares.reduce((a, b) => b[2] > a[2] ? b : a)[0].toLowerCase(), all = 3 * more.spread;
+  const most = shareRows(box, shares), all = 3 * more.spread;
   const met = wanted === undefined || all * 1e3 <= wanted * 1.01;
   box.querySelector(".said").innerHTML = (wanted === undefined ? `Nearly all circuits have an offset within <b>±${mV(all)}</b>.`
     : `Nearly all circuits have an offset within <b>±${mV(all)}</b>. <span class="${met ? "met" : "far"}">${met ? "That is within" : "✕ That is over"} your limit of ±${name(wanted)} mV.</span>`) +
@@ -1314,6 +1399,61 @@ function chainPlots(d) {
     i => `${unit(w[i][0], "s")}: input ${w[i][1].toFixed(3)} V, output ${w[i][2].toFixed(3)} V`, rest);
 }
 
+/* ---------- the current mirror ---------- */
+function showMirror(d, asked) {
+  const c = d.chosen, simple = !asked.cascode;
+  if (!c) return d.best_random !== null && d.best_random > d.random * 0.95
+    ? `The random error can only get down to about ${percent(d.best_random)} here. Allow more, or give the mirror more current and a higher lowest voltage.`
+    : d.best_error === undefined || d.best_error === null ? "No size works at this current. Raise the lowest output voltage, or change the current."
+    : `The steady error can only get down to about ${percent(d.best_error)} here. Raise the lowest output voltage, allow more error${simple ? ", or choose the cascode" : ""}.`;
+  const s = d.sim, u = c.unit, um = `${digits(u.width)} / ${c.length} µm`, many = n => `${n} unit${n > 1 ? "s" : ""}, each`;
+  const say = { ref: unit(c.current, "A"), out: unit(s.output, "A"), left: um, right: um, "left-units": many(c.p), "right-units": many(c.q),
+    gate: `Gates at ${digits(c.vgs)} V`, cas: simple ? "" : `${digits(c.cascode.width)} / 0.5 µm`, bias: simple ? "" : `Held at ${digits(c.bias)} V` };
+  for (const [name, text] of Object.entries(say)) $("m-" + name).textContent = text;
+  $("m-top").style.display = simple ? "none" : ""; $("m-plain").style.display = simple ? "" : "none";
+  $("view-mirror").querySelectorAll(".cascode").forEach(e => { e.style.display = simple ? "none" : ""; });
+  // With cascodes, the gate connects above the upper transistor
+  $("m-dot").setAttribute("cy", simple ? 210 : 120); $("m-dot2").setAttribute("cx", simple ? 240 : 210);
+  const ok = s.error <= d.within * 1.01, line = (name, a, b, kind = "") => `<tr><td>${name}</td><td>${a}</td><td class="${kind}">${b}</td></tr>`;
+  $("m-rows").innerHTML = line("Output current, at 0.9 V", unit(c.wanted, "A"), unit(s.output, "A")) +
+    line(`Steady error, from ${asked.low} V up`, `${asked.within}%`, percent(s.error), ok ? "met" : "far") +
+    line("Random error, by hand", `${asked.random}%`, percent(3 * c.random), "met") +
+    line("Works from", `${asked.low} V`, `${s.works.toFixed(2)} V`, s.works <= asked.low + 0.011 ? "met" : "far") +
+    line("Output resistance", "", s.rout == null ? "Very high" : unit(s.rout, "Ω")) + line("Gate area", "", `${digits(c.area)} µm²`);
+  $("m-verdict").textContent = (d.aim && d.aim.low < d.asked_low ? `To keep working from ${d.asked_low} V in the heat, the app sized this for ${d.aim.low} V. ` : "") + (!ok ? "The simulation came out a little over the steady error. Allow a bit more."
+    : !simple ? "The cascode shields the lower transistor from the output, so the current hardly moves. In return it needs more voltage at the output."
+    : c.gmid > 13 ? "Working at such a low voltage takes a high gm/ID, and so wide transistors. That also makes them harder to match, so they are long as well."
+    : "Both errors are within your limits. Less voltage at the output or better matching would take larger transistors.");
+  mirrorSteps(d, asked); mirrorPlots(d, asked);
+}
+function mirrorSteps(d, asked) {
+  const c = d.chosen, u = c.unit, s = d.sim, P = x => percent(x), dv = 1 / Math.sqrt(u.match);
+  const steps = [
+    ["Build both sides from equal units", "A transistor that is twice as wide doesn’t carry exactly twice the current. Two equal ones do.",
+      `${unit(c.wanted, "A")} / ${unit(c.current, "A")} = <b>${c.q} / ${c.p}</b><br>Each unit carries ${unit(c.current / c.p, "A")}`],
+    ["The lowest voltage limits g<sub>m</sub>/I<sub>D</sub>", "A transistor needs about 2 / (g<sub>m</sub>/I<sub>D</sub>) volts across it to hold its current steady. A low g<sub>m</sub>/I<sub>D</sub> copies better, so the app goes as low as the voltage allows.",
+      `2 / ${digits(c.gmid)} = <b>${digits(c.minimum)} V</b>${asked.cascode ? ", for the lower transistor" : `, and ${asked.low} V is available`}`],
+    ["The random error decides the area", "Two transistors drawn alike need slightly different gate voltages. g<sub>m</sub>/I<sub>D</sub> turns that difference into a current error. Longer and wider transistors differ less.",
+      `One unit’s gate voltage varies by ${mV(dv)}<br>3 × ${digits(c.gmid)} × ${mV(dv)} × √(1/${c.p} + 1/${c.q}) = <b>${P(3 * c.random)}</b>`],
+    ["The steady error decides the length", "The current rises with the output voltage, and less so in a long transistor. The app simulates the designs, smallest first, until one stays within your limit all the way.",
+      asked.cascode ? `Length ${c.length} µm, and the cascode does the rest<br>Simulated: <b>${P(s.error)}</b>`
+        : `Length ${c.length} µm changes by ${P(c.slope)} per volt<br>From 0.9 to 1.8 V: ${P(c.slope)} × 0.9 = ${P(c.slope * 0.9)}<br>Simulated, all the way down to ${asked.low} V: <b>${P(s.error)}</b>`]];
+  if (asked.cascode) steps.push(["Hold the lower transistor’s voltage still", "The cascode’s gate is at a fixed voltage, so its source, which is the lower transistor’s drain, hardly moves. " + (c.helper ? "One more unit of current through a narrow transistor makes that gate voltage." : ""),
+    `Lower transistor gets ${digits(c.bottom)} V<br>Cascode gate = <b>${digits(c.bias)} V</b>${c.helper ? `<br>Made by ${digits(c.helper.width)} / ${c.helper.length} µm with ${unit(c.helper.current, "A")}` : ""}`]);
+  $("m-steps").innerHTML = steps.map(([t, why, sum]) => `<li><div><strong>${t}</strong><br>${why}</div><div class="sum">${sum}</div></li>`).join("");
+}
+function mirrorPlots(d, asked) {
+  const g = d.curve, c = d.chosen, x = v => X(v / 1.8), xt = [0, .3, .6, .9, 1.2, 1.5, 1.8].map(v => [v / 1.8, v.toFixed(1)]), rest = "Point at the plot to read values.";
+  const y = i => Y(i / c.wanted / 1.25), low = `<path d="M${x(asked.low)} ${Y(0)}V${Y(1)}" stroke="${INK}" stroke-dasharray="3 5"/>`;
+  $("m-plot").innerHTML = frame(xt, [0, .25, .5, .75, 1, 1.25].map(n => [n / 1.25, digits(n * c.wanted * 1e6)]), "Output voltage, V", "Output current, µA",
+    low + path([[x(0), y(c.wanted)], [x(1.8), y(c.wanted)]], HAND, "7 5") + path(g.map(p => [x(p[0]), y(p[1])]), SIM));
+  hover($("m-plot"), $("m-read"), g.length, i => x(g[i][0]), i => `${g[i][0].toFixed(2)} V: ${unit(g[i][1], "A")}`, `The dotted line is your lowest voltage, ${asked.low} V.`);
+  const top = asked.within * 2, off = p => (p[1] / c.wanted - 1) * 100, ey = e => Y((Math.max(-top, Math.min(top, e)) + top) / (2 * top)), seen = g.filter(p => off(p) >= -top);
+  $("m-error-plot").innerHTML = frame(xt, [-2, -1, 0, 1, 2].map(n => [(n + 2) / 4, String(+(n * asked.within).toPrecision(3)).replace("-", "−"), n === 0]), "Output voltage, V", "Error, %",
+    low + [-1, 1].map(n => path([[x(0), ey(n * asked.within)], [x(1.8), ey(n * asked.within)]], INK, "7 5")).join("") + path(seen.map(p => [x(p[0]), ey(off(p))]), SIM));
+  hover($("m-error-plot"), $("m-error-read"), seen.length, i => x(seen[i][0]), i => `${seen[i][0].toFixed(2)} V: ${digits(off(seen[i]), 2).replace("-", "−")}%`, rest);
+}
+
 /* ---------- heat, cold, fast and slow ---------- */
 const KINDS = { tt: "Typical", ff: "Fast", ss: "Slow", fs: "Slow NMOS, fast PMOS", sf: "Fast NMOS, slow PMOS" };
 const times = x => digits(x) + "×", hertz = x => unit(x, "Hz");
@@ -1324,6 +1464,7 @@ const CHECKS = {
   opamp: a => [["gain", "gain", a.gain, times], ["speed", "speed", a.speed * 1e6, hertz],
     ["phase margin", "phase_margin", a.margin, x => digits(x, 2) + "°"]],
   filter: a => [["gain error", "error", a.within / 100, percent, true], ["cutoff", "half_power", null, hertz]],
+  mirror: a => [["steady error", "error", a.within / 100, percent, true], ["current at 0.9 V", "output", null, x => unit(x, "A")]],
   chain: a => [["gain error", "error", a.within / 100, percent, true], ...(a.kind ? [[a.kind > 1 ? "lower edge" : "cutoff", "low_edge", null, hertz]] : []),
     ...(a.kind !== 1 ? [[a.kind ? "upper edge" : "cutoff", "high_edge", null, hertz]] : [])] };
 const NOTE = {
@@ -1332,6 +1473,7 @@ const NOTE = {
   opamp: "The reference current, supply, resistor and capacitor stay as designed here. The next check varies them.",
   filter: "The resistors, capacitors, supply and reference current stay as designed here. The next check varies them." };
 NOTE.chain = NOTE.filter;
+NOTE.mirror = "The reference current and supply stay as designed here. A mirror copies whatever reference it gets, so an error there goes straight to the output.";
 const WHERE = "In heat and cold, with fast and slow transistors";
 const capital = text => text[0].toUpperCase() + text.slice(1);
 
@@ -1443,13 +1585,16 @@ function page(id, address, fields, draw) {
         <table class="shares"><thead><tr><th scope="col">Source</th><th scope="col">Share of the total</th></tr></thead><tbody></tbody></table>
         <p class="verdict said" aria-live="polite"></p></section></div>`);
     hiss = view.querySelector(".hiss");
-    if (limit) {
-      hiss.insertAdjacentHTML("beforebegin", `<div class="plots chance stale">
+    if (address === "mirror") {                 // it has no gain to compare noise with
+      apart.remove(); hiss.remove(); apart = hiss = null;
+    }
+    if (limit || address === "mirror") {
+      (hiss || again).insertAdjacentHTML("beforebegin", `<div class="plots chance stale">
         <section class="plot"><h2>What if matching transistors come out slightly different?</h2>
-          <p class="legend">200 copies of this design, each with its own random differences. The offset is the input voltage it takes to balance the two sides.</p>
+          <p class="legend">200 copies of this design, each with its own random differences. ${address === "mirror" ? "The error is how far the output current is off." : "The offset is the input voltage it takes to balance the two sides."}</p>
           <div></div><p class="readout"></p></section>
-        <section><h2>Where does the offset come from?</h2>
-          <table><thead><tr><th scope="col">Transistors</th><th scope="col">Area of each</th><th scope="col">Share of the spread</th></tr></thead><tbody></tbody></table>
+        <section><h2>Where does the ${address === "mirror" ? "error" : "offset"} come from?</h2>
+          <table><thead><tr><th scope="col">Transistors</th><th scope="col">${address === "mirror" ? "Gate area" : "Area of each"}</th><th scope="col">Share of the spread</th></tr></thead><tbody></tbody></table>
           <p class="verdict said" aria-live="polite"></p></section></div>`);
       chance = view.querySelector(".chance");
     }
@@ -1506,7 +1651,7 @@ function page(id, address, fields, draw) {
     if (chance) {
       const more = await check("mismatch");
       if (!more) return;
-      showChance(chance, d, asked.offset, more);
+      (address === "mirror" ? showLuck : showChance)(chance, d, address === "mirror" ? asked.random : asked.offset, more);
       chance.classList.remove("stale");
     }
     if (hiss) {
@@ -1522,6 +1667,7 @@ function page(id, address, fields, draw) {
     }
     showEverywhere(again, address, d, asked);
     again.classList.remove("stale");
+    if (!apart) return;
     const more = await check("tolerance");
     if (!more) return;
     showApart(apart, address, d, asked, more);
@@ -1552,6 +1698,7 @@ const sizing = page("view-size", "size", { gain: "t-gain", bandwidth: "t-bandwid
 const byHand = page("view-hand", "design", { current: "current", width: "width", length: "length", load: "load" }, show);
 
 const pairs = page("view-pair", "pair", { gain: "p-gain", speed: "p-speed", load: "p-load", gmid: "p-gmid" }, showPair);
+const mirrors = page("view-mirror", "mirror", { input: "m-input", output: "m-output", low: "m-low", within: "m-within", random: "m-random", cascode: "m-cascode" }, showMirror);
 const opamps = page("view-opamp", "opamp", { gain: "o-gain", speed: "o-speed", load: "o-load", margin: "o-margin", gmid: "o-gmid" }, showOpamp);
 const filters = page("view-filter", "filter", { cutoff: "f-cutoff", q: "f-q", within: "f-within", cap: "f-cap", load: "f-load" }, showFilter);
 const chains = page("view-chain", "chain", { kind: "n-kind", shape: "n-shape", order: "n-order", cutoff: "n-cutoff", upper: "n-upper", within: "n-within", cap: "n-cap", load: "n-load" }, showChain);
@@ -1657,6 +1804,7 @@ const chartsPage = { address: "charts", values: () => ({}), async run() {
 } };
 const AMPLIFIER = ["Common-source amplifier", "One transistor, one resistor, 1.8 V supply."];
 const TABS = { size: [sizing, ...AMPLIFIER], hand: [byHand, ...AMPLIFIER],
+  mirror: [mirrors, "Current mirror", "Copies a current. 1.8 V supply."],
   pair: [pairs, "Differential pair", "Amplifies the difference between two inputs. 1.8 V supply."],
   opamp: [opamps, "Two-stage op-amp", "A differential pair followed by a second amplifier. 1.8 V supply."],
   filter: [filters, "Low-pass filter", "Keeps slow signals and removes fast ones. 1.8 V supply."],
@@ -1770,7 +1918,7 @@ for (const [name, tool, where] of [["pair", pairs, "view-pair"], ["opamp", opamp
 function suggest() {
   const v = TABS[now][0].values(), title = TABS[now][1];
   $("keep-name").placeholder = title + { size: ` ${v.gain}x ${v.bandwidth} MHz`, hand: ` ${v.current} uA ${v.width} by ${v.length} um`,
-    pair: ` ${v.gain}x ${v.speed} MHz`, opamp: ` ${v.gain}x ${v.speed} MHz`, filter: ` ${v.cutoff} MHz Q ${v.q}`,
+    mirror: ` ${v.input} to ${v.output} uA`, pair: ` ${v.gain}x ${v.speed} MHz`, opamp: ` ${v.gain}x ${v.speed} MHz`, filter: ` ${v.cutoff} MHz Q ${v.q}`,
     chain: ` ${LOOK[v.shape]} ${["low-pass", "high-pass", "band-pass"][v.kind]} ${v.cutoff} MHz` }[now] || "";
 }
 function keepSay(text) { $("keep-said").textContent = text; replacing = ""; }

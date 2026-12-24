@@ -27,8 +27,9 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 
 import diffpair
+import mirror
 import opamp
-from amplifier import HERE, NFET, PFET, conditions, run_spice
+from amplifier import HERE, MODEL, NFET, PFET, conditions, run_spice
 from make_table import VCM
 
 COPIES = 200                    # how many random circuits to simulate
@@ -168,10 +169,27 @@ def opamp_copy(d, n, z, rest):
         f"Eoffset{n} offset{n} 0 out{n} common 1"
 
 
+def mirror_copy(d, n, z, rest):
+    """The current mirror. Its "offset" is how far the current is off, as a fraction."""
+    unit, long, top = d["unit"], d["length"], d["cascode"]
+    many = {"m1": {**unit, "copies": d["p"]}, "m2": {**unit, "copies": d["q"]}}
+    ends = {"m1": f"low{n}" if top else f"gate{n}", "m2": f"mid{n}" if top else f"out{n}"}
+    parts = [(f"{t}_{n}", f"{ends[t]} gate{n} 0 0", NFET, many[t], long, z[t]) for t in many]
+    if top:
+        parts += [(f"m3_{n}", f"gate{n} bias low{n} 0", NFET, {**top, "copies": d["p"]},
+                   mirror.CASCODE_LENGTH, z["m3"]),
+                  (f"m4_{n}", f"out{n} bias mid{n} 0", NFET, {**top, "copies": d["q"]},
+                   mirror.CASCODE_LENGTH, z["m4"])]
+    return parts, f"""Iref{n} vdd gate{n} {d["current"]:.6g}
+Vout{n} rest out{n} 0
+Hoffset{n} offset{n} one Vout{n} {1 / d["wanted"]:.6g}"""
+
+
 # For each tool: its circuit, and the kind of each transistor in it
 CIRCUITS = {"pair": (pair_copy, {"m1": NFET, "m2": NFET, "m3": PFET, "m4": PFET, "m5": NFET}),
             "opamp": (opamp_copy, {"m1": NFET, "m2": NFET, "m3": PFET, "m4": PFET,
-                                   "m5": NFET, "m6": PFET, "m7": NFET})}
+                                   "m5": NFET, "m6": PFET, "m7": NFET}),
+            "mirror": (mirror_copy, {"m1": NFET, "m2": NFET, "m3": NFET, "m4": NFET})}
 
 
 def offsets(tool, d, draws, rest):
@@ -181,8 +199,13 @@ def offsets(tool, d, draws, rest):
 
     def run(number):
         batch, name = batches[number], f"mismatch_{number}"
-        reference = [("ref", "ref ref 0 0", NFET, d["tail"], diffpair.TAIL_LENGTH, {})]
-        bias = f"""Vdd vdd 0 {diffpair.VDD}
+        if tool == "mirror":
+            reference, bias = [], f"Vdd vdd 0 {diffpair.VDD}\nVrest rest 0 {rest:.6g}\nVone one 0 -1"
+            if d["cascode"]:
+                bias += f"\n{MODEL}\n{mirror.bias(d)}"
+        else:
+            reference = [("ref", "ref ref 0 0", NFET, d["tail"], diffpair.TAIL_LENGTH, {})]
+            bias = f"""Vdd vdd 0 {diffpair.VDD}
 Vcommon common 0 {VCM}
 Vrest rest 0 {rest:.6g}
 Iref vdd ref {d["tail_current"]:.6g}"""

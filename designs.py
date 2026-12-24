@@ -19,12 +19,13 @@ import zipfile
 from io import BytesIO
 from pathlib import Path
 
+import mirror
 import noise
-from amplifier import HERE, NFET, PFET
+from amplifier import HERE, MODEL, NFET, PFET, VDD
 
 TITLES = {"design": "One-transistor amplifier, sized by hand", "size": "One-transistor amplifier",
           "pair": "Differential pair", "opamp": "Two-stage op-amp", "filter": "Low-pass filter",
-          "chain": "Filter with several stages"}
+          "chain": "Filter with several stages", "mirror": "Current mirror"}
 # What each page asks for: its name in the file, its label and its unit
 TARGETS = {
     "design": [("current", "Drain current", "uA"), ("width", "Transistor width", "um"),
@@ -42,10 +43,14 @@ TARGETS = {
     "chain": [("kind", "Kind", ""), ("shape", "Shape", ""), ("order", "Order", ""),
               ("cutoff", "Cutoff, or lower edge", "MHz"), ("upper", "Upper edge", "MHz"),
               ("within", "Largest gain error", "%"), ("cap", "Smallest capacitor", "pF"),
-              ("load", "Load capacitor", "pF")]}
+              ("load", "Load capacitor", "pF")],
+    "mirror": [("input", "Reference current", "uA"), ("output", "Output current", "uA"),
+               ("low", "Lowest output voltage", "V"), ("within", "Largest steady error", "%"),
+               ("random", "Largest random error", "%"), ("cascode", "Circuit", "")]}
 # Choices that the page sends as numbers
 CHOICES = {"kind": ("Low-pass", "High-pass", "Band-pass"),
-           "shape": ("Butterworth", "Bessel", "Chebyshev, 0.5 dB")}
+           "shape": ("Butterworth", "Bessel", "Chebyshev, 0.5 dB"),
+           "cascode": ("Simple", "Cascode")}
 MODELS = ["nfet_01v8.spice", f"{NFET}__tt.corner.spice", f"{NFET}__tt.pm3.spice",
           "pfet_01v8_lvt.spice", f"{PFET}__tt.corner.spice", f"{PFET}__tt.pm3.spice",
           "LICENSE-SKY130.txt"]
@@ -167,6 +172,8 @@ ngspice: https://ngspice.sourceforge.io/download.html
 
 def circuit(name, tool, asked, d):
     """The circuit as a file that ngspice can run in any folder."""
+    if tool == "mirror":
+        return mirror_circuit(name, asked, d)
     kind = "size" if tool == "design" else tool
     if tool == "chain":
         out = f"out{len(d['stages'])}"
@@ -210,6 +217,29 @@ ac dec 100 {start:.6g} 10g
 """
 
 
+def mirror_circuit(name, asked, d):
+    title = re.sub(r"[^\x20-\x7e]", "?", name)
+    model = MODEL.replace('"../models/', '"models/')
+    return f"""* {title}: {TITLES["mirror"]}
+* Made by the Analog Design Tool, https://github.com/SavageGal/Analog-Tool
+* Sizes are in micrometres. The transistors are typical, at 27 degrees.
+{model}
+Vdd vdd 0 {VDD}
+{mirror.circuit(d)}
+Vout supply 0 {VDD / 2}
+* Vsense only measures the current
+Vsense supply out 0
+.control
+dc Vout 0 {VDD} 0.01
+let current = i(Vsense)
+meas dc output find current at={VDD / 2}
+meas dc at_lowest find current at={asked["low"]:g}
+meas dc at_highest find current at={VDD}
+.endc
+.end
+"""
+
+
 # ---------------------------------------------------------------------- report
 
 def unit(x, u):
@@ -229,6 +259,11 @@ def digits(x, n=3):
 
 def results(tool, sim):
     """(result, value)"""
+    if tool == "mirror":
+        return [("Output current at 0.9 V", unit(sim["output"], "A")),
+                ("Largest steady error", f"{sim['error'] * 100:.2g} %"),
+                ("Stays within the target from", unit(sim["works"], "V")),
+                ("Output resistance", unit(sim["rout"], "Ω"))]
     gain = ("Voltage gain", f"{digits(sim['gain'])} V/V")
     if tool in ("design", "size"):
         return [gain, ("Bandwidth", unit(sim["bandwidth"], "Hz")),
@@ -285,6 +320,18 @@ def parts(tool, d):
             rows += [(f"{names} in opamp{n}", what, value)
                      for names, what, value in parts("opamp", s["opamp"])]
         return rows
+    if tool == "mirror":
+        many = lambda t, n: {**t, "copies": n}
+        rows = [("M1", "Reference side, NMOS", size(many(d["unit"], d["p"]), d["length"])),
+                ("M2", "Output side, NMOS", size(many(d["unit"], d["q"]), d["length"]))]
+        if d["cascode"]:
+            long, t = mirror.CASCODE_LENGTH, d["helper"]
+            rows += [("M3", "Cascode, reference side", size(many(d["cascode"], d["p"]), long)),
+                     ("M4", "Cascode, output side", size(many(d["cascode"], d["q"]), long))]
+            rows += ([("M5", "Makes the cascodes' gate voltage", size(t, t["length"])),
+                      ("Ibias", "Current for M5", unit(t["current"], "A"))] if t
+                     else [("Vbias", "The cascodes' gate voltage", unit(d["bias"], "V"))])
+        return rows + [("Iref", "Reference current", unit(d["current"], "A"))]
     rows = [("M1, M2", "Pair, NMOS", size(d["pair"], d["length"])),
             ("M3, M4", "Mirror, low-threshold PMOS", size(d["mirror"], d["mirror"]["length"]))]
     tail = size(d["tail"], noise.TAIL_LENGTH)
@@ -320,18 +367,20 @@ def lowest(found, where):
         rows.append((f"{label}, {where}", value))
     errors = [r["error"] for r in found if "error" in r]
     if errors:
-        rows.append((f"Largest gain error, {where}", f"{max(errors) * 100:.2g} %"))
+        rows.append((f"Largest {'steady' if 'rout' in found[0] else 'gain'} error, {where}", f"{max(errors) * 100:.2g} %"))
     return rows
 
 
-def more_results(checks):
+def more_results(tool, checks):
     """What the other checks on the page found."""
     rows = []
     for kind, key, where in (("everywhere", "rows", WHERE), ("tolerance", "mixes", PARTS_OFF)):
         rows += lowest(checks.get(kind, {}).get(key, []), where)
     if "mismatch" in checks:
-        rows.append(("Offset that 997 of 1,000 circuits stay within",
-                     "±" + unit(3 * checks["mismatch"]["spread"], "V")))
+        spread = 3 * checks["mismatch"]["spread"]
+        rows.append(("Random error that 997 of 1,000 circuits stay within", f"±{spread * 100:.2g} %")
+                    if tool == "mirror" else
+                    ("Offset that 997 of 1,000 circuits stay within", "±" + unit(spread, "V")))
     if "noise" in checks:
         found = checks["noise"]
         rows.append((f"Noise, {unit(found['band'][0], 'Hz')} to {unit(found['band'][1], 'Hz')}",
@@ -361,7 +410,7 @@ def report(name, tool, asked, d, sim, checks, changed=False):
         wanted.append(("Largest offset", f"{asked['offset']:g} mV"))
     if asked.get("everywhere"):
         wanted.append(("Reach the targets everywhere", "Yes"))
-    others = more_results(checks)
+    others = more_results(tool, checks)
     return f"""<!DOCTYPE html>
 <html lang="en"><meta charset="utf-8"><title>{html.escape(name)}</title><style>{STYLE}</style>
 <h1>{html.escape(name)}</h1>
