@@ -10,7 +10,7 @@ if (-not (Test-Path "$app\app.py")) { throw "The installer didn't put the app in
 
 # The sizing tests, with the Python and ngspice that come with the app
 Copy-Item "$PSScriptRoot\..\test_*.py" $app
-foreach ($test in "test_sizing", "test_diffpair", "test_opamp", "test_filter", "test_corners", "test_mismatch", "test_noise", "test_designs") {
+foreach ($test in "test_sizing", "test_diffpair", "test_opamp", "test_filter", "test_corners", "test_mismatch", "test_noise", "test_designs", "test_charts") {
     Write-Host "Running $test"
     # cmd merges the two output streams, so PowerShell doesn't take test results for errors
     cmd /c "`"$app\python\python.exe`" `"$app\$test.py`" 2>&1"

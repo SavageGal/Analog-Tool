@@ -86,6 +86,19 @@ td:first-child { font: inherit; white-space: normal; }
 .plain { margin-top: 12px; padding: 7px 12px; font: inherit; color: var(--green); background: none;
   border: 1px solid var(--green); border-radius: 4px; cursor: pointer; }
 .keep { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: -8px 0 22px; }
+.keep[hidden] { display: none; }
+.charts { display: grid; grid-template-columns: 220px 1fr; gap: 28px; align-items: start; }
+.charts .plots { margin-top: 0; }
+.charts svg { cursor: crosshair; }
+.charts svg:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.charts fieldset { margin: 0 0 18px; padding: 0; border: 0; min-width: 0; }
+.charts legend { margin-bottom: 6px; padding: 0; }
+.charts fieldset label { display: flex; gap: 9px; align-items: baseline; margin-bottom: 7px; cursor: pointer; }
+.charts fieldset input { width: 17px; height: 17px; margin: 0; flex: none; accent-color: var(--green); transform: translateY(3px); }
+.charts small { display: block; font-size: 13px; line-height: 1.35; color: var(--soft); }
+.charts #c-lengths { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+.charts td:last-child { text-align: right; font: 600 17px var(--figure); }
+@media (max-width: 760px) { .charts { grid-template-columns: 1fr; } }
 .keep .plain { margin: 0; }
 .keep input { flex: 0 1 330px; min-width: 0; padding: 7px 10px; font: inherit; color: var(--ink); background: #fff;
   border: 1px solid var(--line); border-radius: 4px; }
@@ -166,8 +179,9 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
     <button type="button" role="tab" id="tab-pair" aria-controls="view-pair" aria-selected="false" tabindex="-1">Size a differential pair</button>
     <button type="button" role="tab" id="tab-opamp" aria-controls="view-opamp" aria-selected="false" tabindex="-1">Size an op-amp</button>
     <button type="button" role="tab" id="tab-filter" aria-controls="view-filter" aria-selected="false" tabindex="-1">Design a filter</button>
+    <button type="button" role="tab" id="tab-charts" aria-controls="view-charts" aria-selected="false" tabindex="-1">Transistor charts</button>
   </nav>
-  <div class="keep">
+  <div class="keep" id="keep">
     <input id="keep-name" aria-label="Name of this design" maxlength="60" autocomplete="off" spellcheck="false">
     <button type="button" class="plain" id="keep-save">Save</button>
     <button type="button" class="plain" id="keep-export">Export for ngspice</button>
@@ -526,6 +540,33 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
       output back, which holds the gain up near the cutoff and makes the corner sharper.</p>
     <ol id="f-steps"></ol>
   </section>
+  </div>
+
+  <div id="view-charts" role="tabpanel" aria-labelledby="tab-charts" hidden>
+  <div class="problem" role="alert" hidden></div>
+  <div class="charts">
+    <form id="c-form" autocomplete="off">
+      <fieldset><legend>Transistor</legend>
+        <label><input type="radio" name="c-use" value="pair" checked><span>NMOS in a differential pair<small>Gate at 1.1 V, drain at 1.05 V</small></span></label>
+        <label><input type="radio" name="c-use" value="nfet"><span>NMOS in an amplifier<small>Source at ground, drain at 0.9 V</small></span></label>
+        <label><input type="radio" name="c-use" value="mirror"><span>PMOS in a mirror<small>Low threshold, gate tied to drain</small></span></label>
+      </fieldset>
+      <label>Width
+        <span class="field"><input id="c-width" inputmode="decimal" value="5"><span>µm</span></span></label>
+      <fieldset><legend>Length</legend><div id="c-lengths"></div></fieldset>
+    </form>
+    <div class="plots" id="c-out">
+      <section class="plot"><h2>How much gain?</h2><div id="c-gain"></div><p class="legend" id="c-gain-read"></p></section>
+      <section class="plot"><h2>How fast?</h2><div id="c-speed"></div><p class="legend" id="c-speed-read"></p></section>
+      <section class="plot"><h2>How much current?</h2><div id="c-density"></div><p class="legend" id="c-density-read"></p></section>
+      <section><h2>The point you chose</h2>
+        <table><tbody id="c-rows"></tbody></table>
+        <p id="c-say" aria-live="polite"></p>
+        <button type="button" class="plain" id="c-use"></button><p class="legend" id="c-note"></p></section>
+    </div>
+  </div>
+  <p class="legend">The blue line is the length you chose, and the gray lines are the others. The curves are simulated with typical transistors at 27 °C.
+    Gain is g<sub>m</sub>/g<sub>ds</sub>, the most that one transistor can give. Speed is g<sub>m</sub>/(2π × gate capacitance), where the transistor stops amplifying current.</p>
   </div>
 
   <footer>The transistors are 1.8 V devices from SKY130, a free 130 nm chip process. The PMOS ones are the low-threshold type. For the hand
@@ -1304,11 +1345,98 @@ for (const [table, tool] of [["z-lengths", sizing], ["p-lengths", pairs], ["o-le
   });
 }
 
+/* ---------- transistor charts ---------- */
+const chart = { use: "pair", length: .5, gmid: 15, curves: null };
+const CHARTS = [["c-gain", "Gain of the transistor alone", 2, v => digits(v) + "×", false],
+  ["c-speed", "Speed, GHz", 3, v => unit(v, "Hz"), true], ["c-density", "µA for each µm of width", 4, v => unit(v, "A"), true]];
+const G_LOW = 2, G_HIGH = 30, gx = g => X((g - G_LOW) / (G_HIGH - G_LOW));
+const mineOf = () => chart.curves.find(c => c.length === chart.length);
+function crossing(points, gmid) {                      // the curve's values at this gm/ID
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i];
+    if (b[0] <= gmid && gmid <= a[0]) {
+      const t = (a[0] - gmid) / (a[0] - b[0]);
+      return [gmid, a[1] + t * (b[1] - a[1]), ...[2, 3, 4].map(n => a[n] * (b[n] / a[n]) ** t)];
+    }
+  }
+  return null;
+}
+function pick(length, gmid) {
+  chart.length = length;
+  const points = mineOf().points, ends = [points.at(-1)[0], points[0][0]];
+  chart.gmid = Math.min(Math.max(Math.round(gmid * 10) / 10, Math.ceil(ends[0] * 10) / 10), Math.floor(ends[1] * 10) / 10);
+  drawCharts();
+}
+function drawCharts() {
+  const at = crossing(mineOf().points, chart.gmid), width = Number($("c-width").value);
+  for (const [id, label, n, say, log] of CHARTS) {
+    const all = chart.curves.flatMap(c => c.points.filter(p => p[0] <= G_HIGH).map(p => p[n]));
+    let y, ticks;
+    if (log) {
+      const lo = Math.max(Math.floor(Math.log10(Math.min(...all))), n === 3 ? 6 : -9), hi = Math.ceil(Math.log10(Math.max(...all)));
+      y = v => Y((Math.log10(v) - lo) / (hi - lo));
+      ticks = Array.from({ length: hi - lo + 1 }, (_, i) => [i / (hi - lo), String(+(10 ** (lo + i - (n === 3 ? 9 : -6))).toPrecision(1))]);
+    } else {
+      const step = Math.max(...all) > 150 ? 50 : 20, top = Math.ceil(Math.max(...all) / step) * step;
+      y = v => Y(v / top);
+      ticks = Array.from({ length: top / step + 1 }, (_, i) => [i * step / top, String(i * step)]);
+    }
+    const line = (c, color) => path(c.points.map(p => [gx(p[0]), y(p[n])]), color), box = $(id), had = box.contains(document.activeElement);
+    box.innerHTML = frame([5, 10, 15, 20, 25, 30].map(g => [(g - G_LOW) / (G_HIGH - G_LOW), String(g)]), ticks, "gm/ID, per volt", label,
+      chart.curves.filter(c => c.length !== chart.length).map(c => line(c, "#b9c2bc")).join("") + line(mineOf(), SIM) +
+      `<circle cx="${gx(at[0])}" cy="${y(at[n])}" r="6" fill="${SIM}" stroke="#fff" stroke-width="2"/>`);
+    const svg = box.querySelector("svg"), read = $(id + "-read"), rest = "Point at a line to read it. Click to choose it.";
+    const nearest = e => {
+      const r = svg.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * W, py = (e.clientY - r.top) / r.height * H;
+      const gmid = G_LOW + (px - L) / (W - L - R) * (G_HIGH - G_LOW);
+      return chart.curves.map(c => [c.length, crossing(c.points, gmid)]).filter(q => q[1])
+        .sort((a, b) => Math.abs(y(a[1][n]) - py) - Math.abs(y(b[1][n]) - py))[0];
+    };
+    read.textContent = rest;
+    svg.onpointermove = e => { const q = nearest(e); read.textContent = q ? `${q[0]} µm long, gm/ID of ${digits(q[1][0])}: ${say(q[1][n])}` : rest; };
+    svg.onpointerleave = () => { read.textContent = rest; };
+    svg.onclick = e => { const q = nearest(e); if (q) pick(q[0], q[1][0]); };
+    svg.onkeydown = e => {
+      const side = { ArrowLeft: -.5, ArrowRight: .5 }[e.key], up = { ArrowUp: 1, ArrowDown: -1 }[e.key];
+      if (!side && !up) return;
+      e.preventDefault();
+      const lengths = chart.curves.map(c => c.length), i = lengths.indexOf(chart.length) + (up || 0);
+      pick(lengths[Math.max(0, Math.min(lengths.length - 1, i))], chart.gmid + (side || 0));
+    };
+    if (had) svg.focus();
+  }
+  $("c-lengths").querySelectorAll("input").forEach(i => { i.checked = Number(i.value) === chart.length; });
+  $("c-rows").innerHTML = [["Length", `${chart.length} µm`], ["g<sub>m</sub>/I<sub>D</sub>", `${digits(at[0])} per volt`], ["Gate-source voltage", `${at[1].toFixed(3)} V`],
+    ["Gain", digits(at[2]) + "×"], ["Speed", unit(at[3], "Hz")], ["Current", unit(at[4] * width, "A")], ["g<sub>m</sub>", unit(at[4] * width * at[0], "S")]]
+    .map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join("");
+  $("c-say").textContent = at[0] > 18 ? "Efficient: you get a lot of gm for each amp. The transistor is wide for its current, so it is slow."
+    : at[0] < 10 ? "Fast and small, but it needs a lot of current for its gm."
+    : "In between. Many designs sit here, because neither speed nor current is wasted.";
+  const send = { pair: "Use in the differential pair", nfet: "Check as an amplifier by hand" }[chart.use], go = $("c-use");
+  go.hidden = !send; go.textContent = send || "";
+  const no = chart.use === "pair" && (at[0] < 8 || at[0] > 22);
+  go.disabled = no;
+  $("c-note").textContent = no ? "The differential pair page takes a gm/ID from 8 to 22." :
+    chart.use === "mirror" ? "The app chooses the mirror by itself on the differential pair and op-amp pages." : "";
+}
+const chartsPage = { address: "charts", values: () => ({}), async run() {
+  const mine = this.latest = (this.latest || 0) + 1, r = await send("charts", { use: chart.use, width: $("c-width").value });
+  if (mine !== this.latest) return;
+  const problem = document.querySelector("#view-charts .problem");
+  problem.hidden = !r.error; problem.textContent = r.error || "";
+  $("c-out").classList.toggle("stale", !!r.error);
+  if (r.error) return;
+  chart.curves = r.curves;
+  if (!mineOf()) chart.length = r.curves.map(c => c.length).sort((a, b) => Math.abs(a - chart.length) - Math.abs(b - chart.length))[0];
+  $("c-lengths").innerHTML = r.curves.map(c => `<label><input type="radio" name="c-length" value="${c.length}">${c.length} µm</label>`).join("");
+  pick(chart.length, chart.gmid);
+} };
 const AMPLIFIER = ["Common-source amplifier", "One transistor, one resistor, 1.8 V supply."];
 const TABS = { size: [sizing, ...AMPLIFIER], hand: [byHand, ...AMPLIFIER],
   pair: [pairs, "Differential pair", "Amplifies the difference between two inputs. 1.8 V supply."],
   opamp: [opamps, "Two-stage op-amp", "A differential pair followed by a second amplifier. 1.8 V supply."],
-  filter: [filters, "Low-pass filter", "Keeps slow signals and removes fast ones. 1.8 V supply."] };
+  filter: [filters, "Low-pass filter", "Keeps slow signals and removes fast ones. 1.8 V supply."],
+  charts: [chartsPage, "Transistor charts", "What one transistor offers, before you build a circuit with it."] };
 let now = "size", replacing = "";
 const names = Object.keys(TABS), seen = new Set(["size"]);
 function open(name) {
@@ -1322,6 +1450,7 @@ function open(name) {
   $("about").textContent = about;
   if (!seen.has(name)) tool.run();             // the first look at a tab starts it
   seen.add(name);
+  $("keep").hidden = name === "charts";
   now = name; $("keep-name").value = ""; keepSay(""); suggest();
 }
 names.forEach((n, i) => {
@@ -1343,7 +1472,7 @@ $("to-opamp").addEventListener("click", () => {
 function suggest() {
   const v = TABS[now][0].values(), title = TABS[now][1];
   $("keep-name").placeholder = title + { size: ` ${v.gain}x ${v.bandwidth} MHz`, hand: ` ${v.current} uA ${v.width} by ${v.length} um`,
-    pair: ` ${v.gain}x ${v.speed} MHz`, opamp: ` ${v.gain}x ${v.speed} MHz`, filter: ` ${v.cutoff} MHz Q ${v.q}` }[now];
+    pair: ` ${v.gain}x ${v.speed} MHz`, opamp: ` ${v.gain}x ${v.speed} MHz`, filter: ` ${v.cutoff} MHz Q ${v.q}` }[now] || "";
 }
 function keepSay(text) { $("keep-said").textContent = text; replacing = ""; }
 async function send(path, body) {
@@ -1389,6 +1518,19 @@ $("keep-open").addEventListener("click", async () => {
 $("saved-close").addEventListener("click", () => $("saved").close());
 $("saved-folder").addEventListener("click", async () => { const r = await send("folder", {}); if (r.error) { $("saved").close(); keepSay(r.error); } });
 suggest();
+$("c-form").addEventListener("submit", e => e.preventDefault());
+$("c-form").addEventListener("change", e => {
+  if (e.target.name === "c-use") { chart.use = e.target.value; chartsPage.run(); }
+  if (e.target.name === "c-length") pick(Number(e.target.value), chart.gmid);
+});
+$("c-width").addEventListener("input", () => chartsPage.run());
+$("c-use").addEventListener("click", () => {
+  const at = crossing(mineOf().points, chart.gmid), width = Number($("c-width").value), to = chart.use === "pair" ? "pair" : "hand";
+  seen.add(to); open(to); scrollTo(0, 0);
+  if (to === "pair") { $("p-gmid").value = chart.gmid; pairs.also({ length: chart.length }); }
+  else byHand.set([+(at[4] * width * 1e6).toPrecision(3), width, chart.length, $("load").value]);
+  suggest();
+});
 new EventSource("alive");                      // tells the app this window is open
 sizing.run();
 </script>

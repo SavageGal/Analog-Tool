@@ -1,14 +1,14 @@
 # Handoff
 
-Updated for version 0.10.0, 24 December 2026. Update this file with every build.
+Updated for version 0.11.0, 24 December 2026. Update this file with every build.
 
 ## Where things stand
 
 - **Goal:** an efficient Windows app for learning and doing analog circuit design,
   which anyone can download.
-- **Latest build:** 0.10.0 saves designs, opens them again and exports them for ngspice. Since 0.4.0, GitHub tests each version on
+- **Latest build:** 0.11.0 adds charts of what a transistor offers at each gm/ID. Since 0.4.0, GitHub tests each version on
   real Windows and publishes it by itself.
-- **Next:** add what other tools offer and this one lacks, in this order: transistor charts; changing a size to see what happens; variation
+- **Next:** add what other tools offer and this one lacks, in this order: changing a size to see what happens; variation
   in the supply, resistors and capacitors; more filters; more circuits.
 
 | Step | What | State |
@@ -24,7 +24,8 @@ Updated for version 0.10.0, 24 December 2026. Update this file with every build.
 | 6 | Random differences between transistors, and a target for the offset | Done, 0.8.0 |
 | 7 | Noise | Done, 0.9.0 |
 | 8 | Save, reopen and export designs | Done, 0.10.0 |
-| 9 | Transistor charts | Next |
+| 9 | Transistor charts | Done, 0.11.0 |
+| 10 | Change a size and see what happens, and show the output swing | Next |
 
 ## How it works
 
@@ -86,6 +87,10 @@ app sizes it again when it is opened. So a later version of the app may give sli
 `circuit.cir` and `report.html`. Its circuit comes from the same function that the noise check uses. An export first runs any checks
 the page hasn't finished, so its report is complete.
 
+`charts.py` reads the curves for the charts page straight from the tables, so the page simulates nothing.
+Each table covers one set of voltages, which the page states next to the transistor's name. The page itself
+finds the values at the chosen gm/ID, with the same method as `charts.at`.
+
 The app itself uses only Python's standard library. Keep it that way if you can,
 because every added package has to be bundled into the installer.
 
@@ -106,7 +111,7 @@ version back, don't push the new `VERSION` yet.
 ## Testing
 
 Run `test_sizing.py`, `test_diffpair.py`, `test_opamp.py`, `test_filter.py`,
-`test_corners.py`, `test_mismatch.py`, `test_noise.py` and `test_designs.py` first. The first four size 20 to 25
+`test_corners.py`, `test_mismatch.py`, `test_noise.py`, `test_designs.py` and `test_charts.py` first. The first four size 20 to 25
 random targets and simulate every one.
 
 Then install the build. On the sizing page, the first design should be 9.45 um by

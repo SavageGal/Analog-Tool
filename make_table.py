@@ -20,7 +20,7 @@ a table stores:
     gm    how much the current changes with gate voltage, S
     gds   how much the current changes with drain voltage, S
     cdd   capacitance the transistor itself adds at the drain, F
-    cgg   capacitance of its gate, F (pair and mirror only)
+    cgg   capacitance of its gate, F (not in the _hot tables)
     match how alike two of them are, 1/V^2 (pair and mirror only). One over its square root
           is the standard deviation of the gate voltage that gives a certain current. In
           this form it grows with width, like the others.
@@ -74,7 +74,7 @@ def characterize(job, width, length):
         copies.append(f"Vd{n} d{n} 0 dc {drain:.5g} ac 1\nVg{n} g{n} 0 {gate:.5g}\n"
                       f"Vs{n} s{n} 0 {source:.5g}\n"
                       f"X{n} d{n} g{n} s{n} body {device} w={width} l={length}")
-    keys = ("id", "gm", "gds") + (("cgg",) if job in ("pair", "mirror") else ())
+    keys = ("id", "gm", "gds") + (() if job.endswith("_hot") else ("cgg",))
     inside = [[f"@m.x{n}.m{device}[{key}]" for n in range(len(steps))] for key in keys]
     name = f"table_{job}_{width}_{length}"
     netlist = "\n".join([

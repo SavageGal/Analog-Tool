@@ -24,6 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import amplifier
+import charts
 import corners
 import designs
 import diffpair
@@ -133,6 +134,17 @@ class Handler(BaseHTTPRequestHandler):
             self.reply({"error": "The simulator could not check this design.",
                         "details": traceback.format_exc()})
 
+    def chart(self):
+        """The curves for one kind of transistor at one width."""
+        try:
+            size = min(int(self.headers.get("Content-Length", 0)), 10_000)
+            asked = json.loads(self.rfile.read(size))
+            use, width = str(asked["use"]), float(asked["width"])
+        except (ValueError, KeyError, TypeError):
+            return self.reply({"error": "Enter a number for the width."})
+        problem = charts.check_choice(use, width)
+        self.reply({"error": problem} if problem else {"curves": charts.curves(use, width)})
+
     def keep(self):
         """Save or export the design that a page is showing."""
         try:
@@ -173,6 +185,8 @@ class Handler(BaseHTTPRequestHandler):
         for kind in CHECKS:
             if self.path == f"/{TOKEN}/{kind}":
                 return self.check(kind)
+        if self.path == f"/{TOKEN}/charts":
+            return self.chart()
         jobs = {f"/{TOKEN}/design": (("current", "width", "length", "load"),
                                      amplifier.check_limits, amplifier.run_design),
                 f"/{TOKEN}/size": (("gain", "bandwidth", "load"),

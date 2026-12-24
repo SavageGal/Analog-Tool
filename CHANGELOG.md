@@ -1,5 +1,12 @@
 # Changes
 
+## 0.11.0
+
+- New page: transistor charts. They show the gain, speed and current of a transistor at every
+  gm/ID, for each length. Click a point to choose it, then use it in the differential pair or
+  check it as an amplifier.
+- New guide on reading the charts, with an example to work out on paper.
+
 ## 0.10.0
 
 - Save a design and open it again later. Designs are small files in Documents, in a folder

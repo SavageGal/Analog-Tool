@@ -1,6 +1,6 @@
 # Analog Design Tool
 
-A Windows app for learning and doing analog circuit design. It has five tools:
+A Windows app for learning and doing analog circuit design. It has six tools:
 
 - **Size an amplifier.** Enter the gain, bandwidth and load you need. The app
   finds transistor sizes that reach them, simulates the one you choose, and shows the
@@ -15,6 +15,8 @@ A Windows app for learning and doing analog circuit design. It has five tools:
 - **Design a filter.** Enter the cutoff frequency, sharpness and accuracy. The app works out
   the parts of an active low-pass filter, sizes the op-amp inside it, and compares it with
   a perfect one.
+- **Transistor charts.** See the gain, speed and current that one transistor offers at each gm/ID and length.
+  Pick a point and use it in a design.
 
 Every sized design is also checked in heat and cold, with fast and slow transistors, and the app
 can resize it to pass everywhere. The differential pair and the op-amp are also simulated 200 times with
@@ -24,7 +26,7 @@ which parts cause it.
 You can save a design and open it again, or export it with its transistor models and a one-page report, to run in ngspice
 without this app.
 
-Version 0.10 covers four circuits: the common-source amplifier, the differential pair, the
+Version 0.11 covers four circuits: the common-source amplifier, the differential pair, the
 two-stage op-amp and the Sallen-Key low-pass filter.
 
 ![The app designing a 1 MHz low-pass filter](docs/screenshot.png)
@@ -57,6 +59,8 @@ You need Python 3.8 or newer and [ngspice](https://ngspice.sourceforge.io/downlo
     python test_corners.py   checks the simulations in heat and cold
     python test_mismatch.py  checks the random differences between transistors
     python test_noise.py     checks the noise
+    python charts.py         prints the transistor charts as text
+    python test_charts.py    checks the charts against simulations
     python test_designs.py   checks saved designs, and runs exported circuits elsewhere
 
 Add `--help` to any of the calculators for its options.
@@ -76,6 +80,7 @@ Add `--help` to any of the calculators for its options.
 | `mismatch.py` | Checks a design with random differences between its transistors |
 | `noise.py` | Works out how much noise a design adds, and where it comes from |
 | `designs.py` | Saves designs, opens them again, and exports them |
+| `charts.py` | Works out the transistor charts |
 | `make_table.py` | Simulates transistors to make the tables the calculators read |
 | `app.py` | Opens the window and connects it to the tools |
 | `ui.html` | Everything you see in the window |
@@ -89,6 +94,7 @@ Add `--help` to any of the calculators for its options.
 | `docs/step-6-random-differences.md` | Why matching transistors differ, with an example |
 | `docs/step-7-noise.md` | How noise works, with an example |
 | `docs/step-8-export.md` | How to read and run an exported circuit |
+| `docs/step-9-charts.md` | How to read the transistor charts, with an example |
 | `HANDOFF.md` | Where the project stands and how to continue it |
 | `CHANGELOG.md` | What changed in each version |
 | `packaging/build_windows.py` | Builds the installer |
