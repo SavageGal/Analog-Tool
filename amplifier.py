@@ -17,16 +17,25 @@ import os
 import shutil
 import subprocess
 import sys
+from contextvars import ContextVar
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "output"
 
 VDD = 1.8            # supply voltage, V
-MODEL = '.include "../models/nfet_01v8.spice"'
 NFET = "sky130_fd_pr__nfet_01v8"
-PMODEL = '.include "../models/pfet_01v8_lvt.spice"'
 PFET = "sky130_fd_pr__pfet_01v8_lvt"      # low threshold, to leave voltage headroom
+MODEL = f"""\
+.include "../models/nfet_01v8.spice"
+.include "../models/{NFET}__tt.corner.spice\""""
+PMODEL = f"""\
+.include "../models/pfet_01v8_lvt.spice"
+.include "../models/{PFET}__tt.corner.spice\""""
+
+# What the simulations run at: (which transistors, degrees Celsius), or None for typical
+# ones at 27 degrees. corners.py changes it, separately in each thread.
+conditions = ContextVar("conditions", default=None)
 
 
 class SpiceError(Exception):
@@ -52,23 +61,32 @@ def find_ngspice():
 
 def run_spice(name, netlist, outputs):
     """Write output/<name>.cir, run it, and return the data files it made."""
-    OUT.mkdir(exist_ok=True)
+    folder = OUT
+    if conditions.get():
+        kind, degrees = conditions.get()
+        folder = OUT / f"{kind}_{degrees}"      # its own, so that runs can overlap
+        title, rest = netlist.split("\n", 1)
+        rest = rest.replace("__tt.corner", f"__{kind}.corner")
+        netlist = f"{title}\n.temp {degrees}\n{rest}".replace('"../models', '"../../models')
+    folder.mkdir(parents=True, exist_ok=True)
     for output in outputs:                      # never read a stale result
-        (OUT / output).unlink(missing_ok=True)
-    (OUT / f"{name}.cir").write_text(netlist)
+        (folder / output).unlink(missing_ok=True)
+    (folder / f"{name}.cir").write_text(netlist)
     # Without this flag Windows flashes a console window on every simulation.
     no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    # One core each. corners.py runs many at once, and they would wait for each other.
+    env = {**os.environ, "OMP_THREAD_LIMIT": "1"}
     try:
-        result = subprocess.run([find_ngspice(), "-b", f"{name}.cir"], cwd=OUT,
+        result = subprocess.run([find_ngspice(), "-b", f"{name}.cir"], cwd=folder,
                                 stdin=subprocess.DEVNULL, capture_output=True,
                                 text=True, errors="replace", timeout=60,
-                                creationflags=no_window)
+                                creationflags=no_window, env=env)
     except subprocess.TimeoutExpired:
         raise SpiceError("The simulation took over a minute, so it was stopped.")
-    if not all((OUT / output).exists() for output in outputs):
-        raise SpiceError(f"ngspice failed on output/{name}.cir:\n"
+    if not all((folder / output).exists() for output in outputs):
+        raise SpiceError(f"ngspice failed on {folder / name}.cir:\n"
                          f"{result.stdout}\n{result.stderr}")
-    return [read_table(OUT / output) for output in outputs]
+    return [read_table(folder / output) for output in outputs]
 
 
 def read_table(path):

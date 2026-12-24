@@ -2,8 +2,8 @@
 
 Double-clicking the app runs this file. It starts a small web server that only
 this computer can reach, shows ui.html in its own window, and runs the
-simulations in amplifier.py, sizing.py, diffpair.py, opamp.py and filter.py when the window
-asks.
+simulations in amplifier.py, sizing.py, diffpair.py, opamp.py, filter.py and corners.py when
+the window asks.
 It stops by itself when the window is closed.
 
 For development:  python app.py --no-window   (prints the address to open)
@@ -24,6 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import amplifier
+import corners
 import diffpair
 import filter as lowpass
 import opamp
@@ -32,6 +33,8 @@ import sizing
 HERE = Path(__file__).resolve().parent
 TOKEN = secrets.token_urlsafe(16)       # keeps other web pages out of our server
 one_at_a_time = threading.Lock()        # simulations share the output folder
+one_sweep = threading.Lock()            # and so do the ones in corners.py
+latest = {}                             # the last design of each tool, for /everywhere
 
 
 class Windows:
@@ -94,7 +97,26 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             Windows.change(-1)
 
+    def everywhere(self):
+        """Check the design that this page showed last in heat, cold and so on."""
+        try:
+            size = min(int(self.headers.get("Content-Length", 0)), 10_000)
+            asked = json.loads(self.rfile.read(size))
+            number, design, load = latest[asked["tool"]]
+            if number != asked["number"]:
+                raise KeyError
+        except (ValueError, KeyError, TypeError):
+            return self.reply({"error": "That design has been replaced."})
+        try:
+            with one_sweep:
+                self.reply({"rows": corners.sweep(asked["tool"], design, load)})
+        except Exception:
+            self.reply({"error": "The simulator could not check this design.",
+                        "details": traceback.format_exc()})
+
     def do_POST(self):
+        if self.path == f"/{TOKEN}/everywhere":
+            return self.everywhere()
         jobs = {f"/{TOKEN}/design": (("current", "width", "length", "load"),
                                      amplifier.check_limits, amplifier.run_design),
                 f"/{TOKEN}/size": (("gain", "bandwidth", "load"),
@@ -122,8 +144,18 @@ class Handler(BaseHTTPRequestHandler):
         if problem:
             return self.reply({"error": problem})
         try:
+            tool = self.path.rsplit("/", 1)[1]
             with one_at_a_time:
-                result = run(*values, **extra)
+                if asked.get("everywhere") is True and tool in corners.TARGETS:
+                    with one_sweep:
+                        result = corners.design_for_all(
+                            tool, run, check, dict(zip(names, values)), extra)
+                else:
+                    result = run(*values, **extra)
+                if result.get("chosen"):
+                    number = secrets.token_hex(4)
+                    latest[tool] = number, result["chosen"], values[names.index("load")]
+                    result["number"] = number
         except amplifier.SpiceError as error:
             return self.reply({"error": "The simulator could not run this design.",
                                "details": str(error)})

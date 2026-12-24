@@ -1,14 +1,16 @@
 # Handoff
 
-Updated for version 0.5.0, 24 December 2026. Update this file with every build.
+Updated for version 0.6.0, 24 December 2026. Update this file with every build.
 
 ## Where things stand
 
 - **Goal:** an efficient Windows app for learning and doing analog circuit design,
   which anyone can download.
-- **Latest build:** 0.5.0 adds the active filter. Since 0.4.0, GitHub tests each version on
+- **Latest build:** 0.6.0 checks every design in heat and cold, with fast and slow
+  transistors. Since 0.4.0, GitHub tests each version on
   real Windows and publishes it by itself.
-- **Next:** nothing is planned. Every circuit in the original plan is done.
+- **Next:** nothing is planned. Ideas: a stronger mirror for the differential pair, which loses the
+  most gain in heat, and variation in resistors, capacitors and the supply.
 
 | Step | What | State |
 |---|---|---|
@@ -18,6 +20,7 @@ Updated for version 0.5.0, 24 December 2026. Update this file with every build.
 | 4a | Differential pair | Done, 0.3.0 |
 | 4b | Two-stage op-amp | Done, 0.4.0 |
 | 4c | Active filter | Done, 0.5.0 |
+| 5 | Check designs in heat and cold, with fast and slow transistors | Done, 0.6.0 |
 
 ## How it works
 
@@ -49,6 +52,13 @@ model of an op-amp, and has `opamp.py` size it. If the simulated error is still 
 asks for a faster op-amp and tries again. The simulation also measures the capacitance of the
 op-amp's input, which is taken off the smaller capacitor.
 
+After each design, the page asks for `/everywhere`. `corners.py` then simulates the same design
+with SKY130's tt, ff, ss, fs and sf models at -40, 27 and 125 degrees. `amplifier.conditions`
+tells `run_spice` which models and temperature to use, and each combination gets its own folder in
+`output/`, so they run at the same time. With "Reach the targets everywhere" ticked,
+`design_for_all` first tries longer transistors, then aims higher, until the worst
+combination passes.
+
 The app itself uses only Python's standard library. Keep it that way if you can,
 because every added package has to be bundled into the installer.
 
@@ -68,8 +78,8 @@ version back, don't push the new `VERSION` yet.
 
 ## Testing
 
-Run `test_sizing.py`, `test_diffpair.py`, `test_opamp.py` and `test_filter.py`
-first. Each sizes 20 to 25 random targets and simulates every one.
+Run `test_sizing.py`, `test_diffpair.py`, `test_opamp.py`, `test_filter.py` and
+`test_corners.py` first. All but the last size 20 to 25 random targets and simulate every one.
 
 Then install the build. On the sizing page, the first design should be 9.45 um by
 0.18 um and reach both targets. On the hand page, check that the starting design gives a gain of 8.33 by hand and
@@ -107,6 +117,10 @@ You can test the Windows build on Linux with Wine, with these catches:
   because the tables end at 0.2 V and the transistors are barely on there.
 - High-Q filters need a very fast op-amp and a large C1, so at higher cutoffs the filter page
   often says no op-amp is fast enough. That is a real limit of this circuit.
+- In SKY130's model files, `fs` has slow NMOS and fast PMOS, and `sf` the reverse. Many books
+  use the names the other way round. `test_corners.py` checks this.
+- `run_spice` limits ngspice to one core. Without that, simulations that run together wait for
+  each other and take over 20 times longer.
 - ngspice versions differ slightly. Version 42 gives 8.34 by hand where 47 gives 8.33.
 - The SKY130 model covers widths below 100 um and lengths of 0.15 um and up.
 - The model has no wiring or junction capacitance unless a layout is described, so

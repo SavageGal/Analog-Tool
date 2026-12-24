@@ -46,6 +46,9 @@ label { display: block; margin-bottom: 14px; }
 .field input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; padding: 7px 10px;
   color: inherit; font: 600 17px var(--figure); }
 .field span { padding: 8px 10px 0 0; color: var(--soft); }
+.check { display: grid; grid-template-columns: auto 1fr; gap: 0 9px; margin-top: 18px; cursor: pointer; }
+.check input { width: 17px; height: 17px; margin: 3px 0 0; accent-color: var(--green); }
+.check small { grid-column: 2; font-size: 13px; line-height: 1.35; color: var(--soft); }
 .try { margin-top: 24px; }
 .try h2 { margin-bottom: 8px; }
 .try button { display: block; width: 100%; margin-bottom: 6px; padding: 7px 10px; text-align: left;
@@ -112,6 +115,15 @@ td:first-child { font: inherit; white-space: normal; }
 .working li::before { content: counter(step); font: 600 16px var(--figure); color: var(--green); }
 .working .sum { font: 16px/1.5 var(--figure); }
 .working .sum b { white-space: nowrap; }
+.everywhere { margin-top: 40px; }
+.everywhere > p { max-width: 80ch; margin: 8px 0 0; }
+.everywhere .note { color: var(--soft); }
+.everywhere div { overflow-x: auto; }
+.everywhere th { white-space: nowrap; }
+.everywhere thead tr:first-child th { padding-bottom: 0; color: var(--ink); }
+.everywhere td { padding: 6px 0 6px 10px; font-size: 16px; }
+.everywhere td:first-child { padding-left: 0; white-space: nowrap; }
+.everywhere .first { padding-left: 34px; }
 footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch; }
 
 @media (max-width: 1080px) {
@@ -982,10 +994,75 @@ function filterPlots(d) {
     i => `${unit(w[i][0], "s")}: input ${w[i][1].toFixed(3)} V, output ${w[i][2].toFixed(3)} V`, rest);
 }
 
+/* ---------- heat, cold, fast and slow ---------- */
+const KINDS = { tt: "Typical", ff: "Fast", ss: "Slow", fs: "Slow NMOS, fast PMOS", sf: "Fast NMOS, slow PMOS" };
+const times = x => digits(x) + "×", hertz = x => unit(x, "Hz");
+// name, result, target from what was asked, how to write it, and whether low is good
+const CHECKS = {
+  size: a => [["gain", "gain", a.gain, times], ["bandwidth", "bandwidth", a.bandwidth * 1e6, hertz]],
+  pair: a => [["gain", "gain", a.gain, times], ["speed", "speed", a.speed * 1e6, hertz]],
+  opamp: a => [["gain", "gain", a.gain, times], ["speed", "speed", a.speed * 1e6, hertz],
+    ["phase margin", "phase_margin", a.margin, x => digits(x, 2) + "°"]],
+  filter: a => [["gain error", "error", a.within / 100, percent, true], ["cutoff", "half_power", null, hertz]] };
+const NOTE = {
+  size: "This assumes that a matching transistor sets the gate voltage, so the current stays as designed.",
+  pair: "The reference current stays as designed here. On a real chip it varies too.",
+  opamp: "The reference current, resistor and capacitors stay as designed here. On a real chip they vary too.",
+  filter: "The resistors and capacitors stay as designed here. On a real chip they vary too, often by more than 10%, and that moves the cutoff by as much." };
+const WHERE = "In heat and cold, with fast and slow transistors";
+const capital = text => text[0].toUpperCase() + text.slice(1);
+
+function showEverywhere(box, tool, d, wanted) {
+  const checks = CHECKS[tool](wanted), kinds = [...new Set(d.rows.map(q => q.corner))];
+  const degrees = [...new Set(d.rows.map(q => q.temperature))], get = (q, key) => q[key] ?? null;
+  const misses = (q, [, key, want, , low]) => want !== null &&
+    (get(q, key) === null || (low ? q[key] > want * 1.01 : q[key] < want * 0.99));
+  const signs = degrees.map(t => `${t < 0 ? "−" : ""}${Math.abs(t)} °C`);
+  const target = ([name, , want, f, low]) => want === null ? capital(name) : `${capital(name)}, ${low ? "at most" : "at least"} ${f(want)}`;
+  box.querySelector("thead").innerHTML =
+    `<tr><th scope="col" rowspan="2">Transistors</th>${checks.map(c => `<th scope="colgroup" colspan="${degrees.length}" class="first">${target(c)}</th>`).join("")}</tr>
+     <tr>${checks.map(() => signs.map((t, i) => `<th scope="col" class="${i ? "" : "first"}" style="text-align:right">${t}</th>`).join("")).join("")}</tr>`;
+  box.querySelector("tbody").innerHTML = kinds.map(kind => `<tr><td>${KINDS[kind]}</td>${checks.map(c =>
+    d.rows.filter(q => q.corner === kind).map((q, i) => `<td class="${i ? "" : "first"} ${misses(q, c) ? "far" : ""}">${misses(q, c) ? "✕ " : ""}${get(q, c[1]) === null ? "Fails" : c[3](q[c[1]])}</td>`).join("")).join("")}</tr>`).join("");
+
+  const bad = d.rows.filter(q => checks.some(c => misses(q, c))), all = d.rows.length;
+  let text;
+  if (bad.length) {
+    let worst = null;
+    for (const c of checks) for (const q of d.rows) if (misses(q, c)) {
+      const share = get(q, c[1]) === null ? 0 : c[4] ? c[2] / q[c[1]] : q[c[1]] / c[2];
+      if (!worst || share < worst.share) worst = { share, c, q };
+    }
+    const { c, q } = worst, kind = { tt: "typical", ff: "fast", ss: "slow" }[q.corner];
+    const where = `with ${kind ? kind + " transistors" : KINDS[q.corner].replace("Slow", "slow").replace("Fast", "fast").replace(",", " and")} at ${signs[degrees.indexOf(q.temperature)]}`;
+    const what = get(q, c[1]) === null ? `the circuit stops working ${where}` : `the ${c[0]} is ${c[3](q[c[1]])} ${where}`;
+    text = (d.aim ? "The app found no design that reaches the targets everywhere, so this is the closest one. " : "") +
+      `${bad.length} of ${all} combinations ${bad.length === 1 ? "misses" : "miss"} a target. At worst, ${what}.` +
+      (d.aim ? " Asking for less would help." : " Tick “Reach the targets everywhere” to have the app allow for this.");
+  } else text = `The design reaches its targets in all ${all} combinations.`;
+  if (d.aim) {
+    const aims = CHECKS[tool](d.aim).filter((c, i) => c[2] !== null && c[2] !== checks[i][2]).map(c => `a ${c[0]} of ${c[3](c[2])}`);
+    if (aims.length) text += ` To get there, it was designed for ${aims.join(" and ")} in typical conditions. ${aims.length > 1 ? "Those are the targets" : "That is the target"} used in the rest of this page.`;
+  }
+  box.querySelector(".said").textContent = text;
+  const fixed = d.rows.map(q => q.fixed_gain).filter(q => q != null);
+  box.querySelector(".note").textContent = NOTE[tool] + (fixed.length ? ` With the gate held at ${d.chosen.vgs.toFixed(3)} V instead, the gain would go from ${times(Math.min(...fixed))} to ${times(Math.max(...fixed))}.` : "");
+}
+
 /* ---------- asking for a simulation ---------- */
 function page(id, address, fields, draw) {
   const view = $(id), box = view.querySelector(".problem");
-  let latest = 0, timer, extra = {};
+  let latest = 0, timer, extra = {}, again;
+  if (CHECKS[address]) {
+    view.querySelector(".try").insertAdjacentHTML("beforebegin", `<label class="check"><input type="checkbox">
+      <span>Reach the targets everywhere</span><small>${WHERE}</small></label>`);
+    view.querySelector(".working").insertAdjacentHTML("beforebegin", `<section class="everywhere stale">
+      <h2>Will it still work hot, cold, fast or slow?</h2>
+      <p>No two chips come out the same, so the app simulates this design again with the fastest and slowest transistors the factory allows.</p>
+      <div><table><thead></thead><tbody></tbody></table></div><p class="said" aria-live="polite"></p><p class="note"></p></section>`);
+    again = view.querySelector(".everywhere");
+  }
+  const everywhere = () => !!again && view.querySelector(".check input").checked;
   const live = on => view.querySelectorAll(".live").forEach(e => e.classList.toggle("stale", !on));
 
   function problem(text, details) {
@@ -1000,7 +1077,7 @@ function page(id, address, fields, draw) {
   async function run() {
     clearTimeout(timer);
     const mine = ++latest, asked = {};
-    live(false);
+    live(false); if (again) again.classList.add("stale");
     for (const [name, input] of Object.entries(fields)) {
       const text = $(input).value.trim().replace(",", ".");
       asked[name] = text === "" ? NaN : Number(text);
@@ -1008,21 +1085,34 @@ function page(id, address, fields, draw) {
     }
     view.querySelectorAll("[data-set]").forEach(b =>
       b.setAttribute("aria-pressed", b.dataset.set === Object.values(asked).join()));
+    if (again) view.querySelector(".check small").textContent = everywhere() ? "Trying designs. This can take a few seconds." : WHERE;
     let d;
     try {
-      d = await (await fetch(address, { method: "POST", body: JSON.stringify({ ...asked, ...extra }) })).json();
+      d = await (await fetch(address, { method: "POST", body: JSON.stringify({ ...asked, ...extra, everywhere: everywhere() }) })).json();
     } catch { d = { error: "The app has stopped. Close this window and open it again." }; }
     if (mine !== latest) return;               // a newer request is on its way
+    if (again) view.querySelector(".check small").textContent = WHERE;
     if (d.error) return problem(d.error, d.details);
-    const trouble = draw(d, asked);
+    const trouble = draw(d, { ...asked, ...d.aim });
     problem(trouble); live(!trouble);
+    if (trouble || !again) return;
+    if (!d.rows) {
+      try {
+        const more = await (await fetch("everywhere", { method: "POST", body: JSON.stringify({ tool: address, number: d.number }) })).json();
+        if (mine !== latest) return;
+        if (more.error) return problem(more.error, more.details);
+        d.rows = more.rows;
+      } catch { return; }                      // the next request will say what is wrong
+    }
+    showEverywhere(again, address, d, asked);
+    again.classList.remove("stale");
   }
   function set(values) {
     Object.values(fields).forEach((input, i) => { $(input).value = values[i]; });
     extra = {}; run();
   }
   const form = view.querySelector("form");
-  form.addEventListener("input", () => { extra = {}; clearTimeout(timer); timer = setTimeout(run, 350); });
+  form.addEventListener("input", e => { extra = {}; clearTimeout(timer); timer = setTimeout(run, e.target.type === "checkbox" ? 0 : 350); });
   form.addEventListener("submit", e => { e.preventDefault(); run(); });
   view.querySelectorAll("[data-set]").forEach(b => b.addEventListener("click", () => set(b.dataset.set.split(","))));
   return { run, set, also(more) { extra = more; run(); } };

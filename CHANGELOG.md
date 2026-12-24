@@ -1,5 +1,10 @@
 # Changes
 
+## 0.6.0
+
+- Every design is now checked at -40, 27 and 125 degrees, with fast and slow transistors.
+- New option: "Reach the targets everywhere" sizes a design so that it passes all of those.
+
 ## 0.5.0
 
 - New page: design an active low-pass filter from its cutoff, sharpness and accuracy.

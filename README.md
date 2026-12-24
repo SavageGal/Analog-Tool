@@ -16,7 +16,10 @@ A Windows app for learning and doing analog circuit design. It has five tools:
   the parts of an active low-pass filter, sizes the op-amp inside it, and compares it with
   a perfect one.
 
-Version 0.5 covers four circuits: the common-source amplifier, the differential pair, the
+Every sized design is also checked in heat and cold, with fast and slow transistors, and the app
+can resize it to pass everywhere.
+
+Version 0.6 covers four circuits: the common-source amplifier, the differential pair, the
 two-stage op-amp and the Sallen-Key low-pass filter.
 
 ![The app designing a 1 MHz low-pass filter](docs/screenshot.png)
@@ -46,6 +49,7 @@ You need Python 3.8 or newer and [ngspice](https://ngspice.sourceforge.io/downlo
     python test_diffpair.py  checks the differential pair calculator the same way
     python test_opamp.py     checks the op-amp calculator the same way
     python test_filter.py    checks the filter calculator the same way
+    python test_corners.py   checks the simulations in heat and cold
 
 Add `--help` to any of the calculators for its options.
 
@@ -60,6 +64,7 @@ Add `--help` to any of the calculators for its options.
 | `diffpair.py` | The differential pair calculator |
 | `opamp.py` | The two-stage op-amp calculator |
 | `filter.py` | The active filter calculator |
+| `corners.py` | Checks a design in heat and cold, with fast and slow transistors |
 | `make_table.py` | Simulates transistors to make the tables the calculators read |
 | `app.py` | Opens the window and connects it to the tools |
 | `ui.html` | Everything you see in the window |
@@ -69,6 +74,7 @@ Add `--help` to any of the calculators for its options.
 | `docs/step-4a-differential-pair.md` | How the differential pair works, with an example |
 | `docs/step-4b-op-amp.md` | How the op-amp works, with an example |
 | `docs/step-4c-active-filter.md` | How the filter works, with an example |
+| `docs/step-5-hot-cold-fast-slow.md` | Why designs need that check, with an example |
 | `HANDOFF.md` | Where the project stands and how to continue it |
 | `CHANGELOG.md` | What changed in each version |
 | `packaging/build_windows.py` | Builds the installer |
@@ -84,7 +90,9 @@ On Linux or Windows with [NSIS](https://nsis.sourceforge.io) installed:
 
 ## Limits
 
-This is a learning tool. It uses typical transistors at room temperature, so check real designs with full process data.
+This is a learning tool. It covers temperature and
+fast or slow transistors, but not wiring, differences between neighboring transistors, or variation in
+resistors, capacitors, the supply and the reference current. Check real designs with full process data.
 
 ## License
 
