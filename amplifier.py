@@ -34,7 +34,8 @@ PMODEL = f"""\
 .include "../models/{PFET}__tt.corner.spice\""""
 
 # What the simulations run at: (which transistors, degrees Celsius), or None for typical
-# ones at 27 degrees. corners.py changes it, separately in each thread.
+# ones at 27 degrees. It can also hold a supply voltage and a name for the folder.
+# corners.py and tolerance.py change it, separately in each thread.
 conditions = ContextVar("conditions", default=None)
 
 
@@ -63,10 +64,12 @@ def run_spice(name, netlist, outputs):
     """Write output/<name>.cir, run it, and return the data files it made."""
     folder = OUT
     if conditions.get():
-        kind, degrees = conditions.get()
-        folder = OUT / f"{kind}_{degrees}"      # its own, so that runs can overlap
+        kind, degrees, *more = conditions.get()
+        supply, folder_name = more or (VDD, f"{kind}_{degrees}")
+        folder = OUT / folder_name              # its own, so that runs can overlap
         title, rest = netlist.split("\n", 1)
         rest = rest.replace("__tt.corner", f"__{kind}.corner")
+        rest = rest.replace(f"\nVdd vdd 0 {VDD}\n", f"\nVdd vdd 0 {supply:.6g}\n")
         netlist = f"{title}\n.temp {degrees}\n{rest}".replace('"../models', '"../../models')
     folder.mkdir(parents=True, exist_ok=True)
     for output in outputs:                      # never read a stale result

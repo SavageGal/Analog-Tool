@@ -34,6 +34,7 @@ import mismatch
 import noise
 import opamp
 import sizing
+import tolerance
 
 HERE = Path(__file__).resolve().parent
 TOKEN = secrets.token_urlsafe(16)       # keeps other web pages out of our server
@@ -70,7 +71,9 @@ def clean(value):
 CHECKS = {"mismatch": lambda tool, last: mismatch.check(tool, last["design"], last["sim"]["vout"]),
           "noise": lambda tool, last: noise.check(tool, last["design"], last["asked"]["load"]),
           "everywhere": lambda tool, last: {
-              "rows": corners.sweep(tool, last["design"], last["asked"]["load"])}}
+              "rows": corners.sweep(tool, last["design"], last["asked"]["load"])},
+          "tolerance": lambda tool, last: tolerance.sweep(tool, last["design"],
+                                                          last["asked"]["load"])}
 
 
 def check(tool, last, kind):

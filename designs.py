@@ -263,26 +263,35 @@ def parts(tool, d):
 
 
 WHERE = "−40 to 125 °C, fast and slow transistors"
+PARTS_OFF = "with the supply and other parts off"
 
 
-def more_results(checks):
-    """What the other checks on the page found."""
-    rows, everywhere = [], checks.get("everywhere", {}).get("rows", [])
+def lowest(found, where):
+    """The worst result of a check that simulated the design in several conditions."""
+    rows = []
     for key, label in (("gain", "Lowest gain"), ("bandwidth", "Lowest bandwidth"),
                        ("speed", "Lowest speed"), ("phase_margin", "Smallest phase margin")):
-        if not any(key in r and "error" not in r for r in everywhere):
+        if not any(key in r and "error" not in r for r in found):
             continue
-        values = [r.get(key) for r in everywhere]
+        values = [r.get(key) for r in found]
         if all(v is not None and math.isfinite(v) for v in values):
             low = min(values)
             value = (f"{digits(low)} V/V" if key == "gain" else f"{low:.0f} degrees"
                      if key == "phase_margin" else unit(low, "Hz"))
         else:
             value = "Fails in some conditions"
-        rows.append((f"{label}, {WHERE}", value))
-    errors = [r["error"] for r in everywhere if "error" in r]
+        rows.append((f"{label}, {where}", value))
+    errors = [r["error"] for r in found if "error" in r]
     if errors:
-        rows.append((f"Largest gain error, {WHERE}", f"{max(errors) * 100:.2g} %"))
+        rows.append((f"Largest gain error, {where}", f"{max(errors) * 100:.2g} %"))
+    return rows
+
+
+def more_results(checks):
+    """What the other checks on the page found."""
+    rows = []
+    for kind, key, where in (("everywhere", "rows", WHERE), ("tolerance", "mixes", PARTS_OFF)):
+        rows += lowest(checks.get(kind, {}).get(key, []), where)
     if "mismatch" in checks:
         rows.append(("Offset that 997 of 1,000 circuits stay within",
                      "±" + unit(3 * checks["mismatch"]["spread"], "V")))

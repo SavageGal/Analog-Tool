@@ -19,7 +19,7 @@ A Windows app for learning and doing analog circuit design. It has six tools:
   Pick a point and use it in a design.
 
 Every sized design is also checked in heat and cold, with fast and slow transistors, and the app
-can resize it to pass everywhere. The differential pair and the op-amp are also simulated 200 times with
+can resize it to pass everywhere. Another check puts the supply, reference current, resistors and capacitors at their limits. The differential pair and the op-amp are also simulated 200 times with
 random differences between their transistors, which shows how large their offset can get. Every page also shows how much noise the design adds, and
 which parts cause it.
 
@@ -28,7 +28,7 @@ On the differential pair and op-amp pages, you can also change any size and see 
 You can save a design and open it again, or export it with its transistor models and a one-page report, to run in ngspice
 without this app.
 
-Version 0.12 covers four circuits: the common-source amplifier, the differential pair, the
+Version 0.13 covers four circuits: the common-source amplifier, the differential pair, the
 two-stage op-amp and the Sallen-Key low-pass filter.
 
 ![The app designing a 1 MHz low-pass filter](docs/screenshot.png)
@@ -65,6 +65,7 @@ You need Python 3.8 or newer and [ngspice](https://ngspice.sourceforge.io/downlo
     python test_charts.py    checks the charts against simulations
     python change.py         changes a size of the starting design and compares the results
     python test_change.py    checks changing a size, and the output range
+    python test_tolerance.py  checks variation in the supply, resistors and capacitors
     python test_designs.py   checks saved designs, and runs exported circuits elsewhere
 
 Add `--help` to any of the calculators for its options.
@@ -81,6 +82,7 @@ Add `--help` to any of the calculators for its options.
 | `opamp.py` | The two-stage op-amp calculator |
 | `filter.py` | The active filter calculator |
 | `corners.py` | Checks a design in heat and cold, with fast and slow transistors |
+| `tolerance.py` | Checks a design with the supply, resistors and capacitors off |
 | `mismatch.py` | Checks a design with random differences between its transistors |
 | `noise.py` | Works out how much noise a design adds, and where it comes from |
 | `designs.py` | Saves designs, opens them again, and exports them |
@@ -101,6 +103,7 @@ Add `--help` to any of the calculators for its options.
 | `docs/step-8-export.md` | How to read and run an exported circuit |
 | `docs/step-9-charts.md` | How to read the transistor charts, with an example |
 | `docs/step-10-change-a-size.md` | Experiments with changing sizes |
+| `docs/step-11-parts-that-are-off.md` | How the other parts vary, with an example |
 | `HANDOFF.md` | Where the project stands and how to continue it |
 | `CHANGELOG.md` | What changed in each version |
 | `packaging/build_windows.py` | Builds the installer |
@@ -117,7 +120,7 @@ On Linux or Windows with [NSIS](https://nsis.sourceforge.io) installed:
 ## Limits
 
 This is a learning tool. It covers temperature, fast or slow
-transistors and random differences between them, but not wiring, or variation in resistors, capacitors, the supply and the reference current. Check real designs with full process data.
+transistors, random differences between them, and variation in the parts around them, but not the worst of all those at once, and not wiring. Check real designs with full process data.
 
 ## License
 

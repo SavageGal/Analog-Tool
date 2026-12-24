@@ -1175,10 +1175,10 @@ const CHECKS = {
     ["phase margin", "phase_margin", a.margin, x => digits(x, 2) + "°"]],
   filter: a => [["gain error", "error", a.within / 100, percent, true], ["cutoff", "half_power", null, hertz]] };
 const NOTE = {
-  size: "This assumes that a matching transistor sets the gate voltage, so the current stays as designed.",
-  pair: "The reference current stays as designed here. On a real chip it varies too.",
-  opamp: "The reference current, resistor and capacitors stay as designed here. On a real chip they vary too.",
-  filter: "The resistors and capacitors stay as designed here. On a real chip they vary too, often by more than 10%, and that moves the cutoff by as much." };
+  size: "This assumes that a matching transistor sets the gate voltage, so the current stays as designed. The next check varies the current, the supply and the resistor.",
+  pair: "The reference current and supply stay as designed here. The next check varies them.",
+  opamp: "The reference current, supply, resistor and capacitor stay as designed here. The next check varies them.",
+  filter: "The resistors, capacitors, supply and reference current stay as designed here. The next check varies them." };
 const WHERE = "In heat and cold, with fast and slow transistors";
 const capital = text => text[0].toUpperCase() + text.slice(1);
 
@@ -1219,10 +1219,51 @@ function showEverywhere(box, tool, d, wanted) {
   box.querySelector(".note").textContent = NOTE[tool] + (fixed.length ? ` With the gate held at ${d.chosen.vgs.toFixed(3)} V instead, the gain would go from ${times(Math.min(...fixed))} to ${times(Math.max(...fixed))}.` : "");
 }
 
+/* ---------- supply, resistors and capacitors that are off ---------- */
+const OFF = { supply: ["Supply", "10%", "the supply"], reference: ["Reference current", "15%", "the reference current"],
+  resistor: ["Resistors", "15%", "the resistors"], capacitor: ["Capacitors", "10%", "the capacitors"] };
+function showApart(box, tool, d, wanted, more) {
+  const checks = CHECKS[tool](wanted), value = (q, c) => q[c[1]] ?? null;
+  const misses = (v, [, , want, , low]) => want !== null && (v === null || (low ? v > want * 1.01 : v < want * 0.99));
+  const cell = (v, c, first, span = 1) => `<td colspan="${span}" class="${first ? "first" : ""} ${misses(v, c) ? "far" : ""}">${misses(v, c) ? "✕ " : ""}${v === null ? "Fails" : c[3](v)}</td>`;
+  const target = ([name, , want, f, low]) => want === null ? capital(name) : `${capital(name)}, ${low ? "at most" : "at least"} ${f(want)}`;
+  const parts = [...new Set(more.rows.map(q => Object.keys(q.off)[0]))];
+  const row = (part, up) => more.rows.find(q => part in q.off && (q.off[part] > 0) === up);
+  const worst = c => { const v = more.mixes.map(q => value(q, c)); return v.includes(null) ? null : c[4] ? Math.max(...v) : Math.min(...v); };
+  box.querySelector("thead").innerHTML = `<tr><th scope="col" rowspan="2">Part</th>${checks.map(c => `<th scope="colgroup" colspan="2" class="first">${target(c)}</th>`).join("")}</tr>
+    <tr>${checks.map(() => `<th scope="col" class="first" style="text-align:right">Low</th><th scope="col" style="text-align:right">High</th>`).join("")}</tr>`;
+  box.querySelector("tbody").innerHTML = parts.map(p => `<tr><td>${OFF[p][0]}, ${OFF[p][1]} off</td>${checks.map(c => cell(value(row(p, false), c), c, true) + cell(value(row(p, true), c), c)).join("")}</tr>`).join("") +
+    `<tr><td>All at once</td>${checks.map(c => {
+      if (c[2] !== null) return cell(worst(c), c, true, 2);
+      const v = more.mixes.map(q => value(q, c)); return `<td colspan="2" class="first">${v.includes(null) ? "Fails" : `${c[3](Math.min(...v))} to ${c[3](Math.max(...v))}`}</td>`;
+    }).join("")}</tr>`;
+  const bad = checks.filter(c => c[2] !== null && misses(worst(c), c)), names = list => list.length < 2 ? list.join("") : list.slice(0, -1).join(", ") + " and " + list.at(-1);
+  // the part that moves the first missed target furthest, in the wrong direction
+  const lead = c => parts.map(p => { const v = [false, true].map(up => value(row(p, up), c)); return [p, v.includes(null) ? (c[4] ? -Infinity : Infinity) : c[4] ? Math.max(...v) : Math.min(...v)]; })
+    .sort((a, b) => c[4] ? b[1] - a[1] : a[1] - b[1])[0][0];
+  const leads = [...new Set(bad.map(lead))];
+  box.querySelector(".said").textContent = !bad.length ? "The design still reaches its targets with every part at its limit."
+    : `With everything off at once, the design can miss its target for ${names(bad.map(c => c[0]))}. ` +
+      leads.map(p => `${capital(OFF[p][2])} matter${/s$/.test(OFF[p][2]) ? "" : "s"} most for the ${names(bad.filter(c => lead(c) === p).map(c => c[0]))}.`).join(" ") +
+      (tool === "filter" ? " That moves the whole curve. A chip that needs an exact cutoff has to adjust its resistors or capacitors after it is made."
+        : $("view-" + tool).querySelector(".check input").checked ? " Aim a little higher if you need to cover this."
+        : " Ticking “Reach the targets everywhere” usually leaves enough room for this too, but not for the worst of both at once.");
+  if (tool === "filter") bandPlot(box, d, more.band);
+}
+function bandPlot(box, d, band) {
+  const f0 = d.chosen.cutoff, near = band.filter(p => p[0] >= f0 / 10.01 && p[0] <= f0 * 10.01), mine = d.gain.filter(p => p[0] >= f0 / 10.01 && p[0] <= f0 * 10.01);
+  const x = v => X((Math.log10(v / f0) + 1) / 2), y = v => Y((Math.log10(v) + 2.5) / 3), at = (p, n) => `${x(p[0]).toFixed(1)} ${y(p[n]).toFixed(1)}`;
+  const area = `<path style="fill:#b9d4f5;stroke:none" d="M${near.map(p => at(p, 2)).join("L")}L${[...near].reverse().map(p => at(p, 1)).join("L")}Z"/>`;
+  box.querySelector(".band").innerHTML = frame([.1, .2, .5, 1, 2, 5, 10].map(n => [(Math.log10(n) + 1) / 2, unit(n * f0, "Hz").replace(/\.0+ /, " ")]),
+    [.01, .03, .1, .3, 1, 3].map(n => [(Math.log10(n) + 2.5) / 3, String(n), n === 1]), "Frequency", "Gain", area + path(mine.map(p => [x(p[0]), y(p[1])]), SIM));
+  hover(box.querySelector(".band"), box.querySelector(".readout"), near.length, i => x(near[i][0]),
+    i => `${unit(near[i][0], "Hz")}: ${digits(near[i][1])}× to ${digits(near[i][2])}×`, "Point at the plot to read values.");
+}
+
 /* ---------- asking for a simulation ---------- */
 function page(id, address, fields, draw) {
   const view = $(id), box = view.querySelector(".problem");
-  let latest = 0, timer, extra = {}, again, chance, hiss, shown = null;
+  let latest = 0, timer, extra = {}, again, chance, hiss, apart, shown = null;
   const limit = view.querySelector("[data-optional]");
   if (CHECKS[address]) {
     view.querySelector(".try").insertAdjacentHTML("beforebegin", `<label class="check"><input type="checkbox">
@@ -1230,8 +1271,14 @@ function page(id, address, fields, draw) {
     view.querySelector(".working").insertAdjacentHTML("beforebegin", `<section class="everywhere stale">
       <h2>Will it still work hot, cold, fast or slow?</h2>
       <p>No two chips come out the same, so the app simulates this design again with the fastest and slowest transistors the factory allows.</p>
-      <div><table><thead></thead><tbody></tbody></table></div><p class="said" aria-live="polite"></p><p class="note"></p></section>`);
-    again = view.querySelector(".everywhere");
+      <div><table><thead></thead><tbody></tbody></table></div><p class="said" aria-live="polite"></p><p class="note"></p></section>
+      <section class="everywhere apart stale"><h2>What if the other parts are off?</h2>
+      <p>The supply and the other parts vary too. Here one at a time is at its limit, and then all of them at once.</p>
+      <div><table><thead></thead><tbody></tbody></table></div><p class="said" aria-live="polite"></p>
+      ${address === "filter" ? `<div class="plots"><section class="plot"><h2>Where the curve can end up</h2>
+        <p class="legend"><span><i class="key" style="background:#b9d4f5"></i>All the mixes</span><span><i class="key sim"></i>This design</span></p><div class="band"></div><p class="readout"></p></section></div>` : ""}
+      <p class="note">Limits: 10% for the supply and capacitors, and 15% for resistors. The reference current also gets 15%, because it is usually made with a resistor. The transistors are typical and at 27 °C here.</p></section>`);
+    again = view.querySelector(".everywhere"); apart = view.querySelector(".apart");
     again.insertAdjacentHTML("beforebegin", `<div class="plots hiss stale">
       <section class="plot"><h2>How much noise does it add?</h2>
         <p class="legend"><span><i class="key hand"></i>By hand</span><span><i class="key sim"></i>Simulated</span><span>${address === "filter" ? "Measured at the output" : "Stated as a voltage at the input"}</span></p>
@@ -1268,7 +1315,7 @@ function page(id, address, fields, draw) {
     clearTimeout(timer);
     const mine = ++latest, asked = {};
     shown = null; if (api.follow) api.follow();
-    live(false); for (const e of [again, chance, hiss]) if (e) e.classList.add("stale");
+    live(false); for (const e of [again, chance, hiss, apart]) if (e) e.classList.add("stale");
     for (const [name, input] of Object.entries(fields)) {
       const text = $(input).value.trim().replace(",", ".");
       asked[name] = text === "" ? NaN : Number(text);
@@ -1320,6 +1367,10 @@ function page(id, address, fields, draw) {
     }
     showEverywhere(again, address, d, asked);
     again.classList.remove("stale");
+    const more = await check("tolerance");
+    if (!more) return;
+    showApart(apart, address, d, asked, more);
+    apart.classList.remove("stale");
   }
   function set(values, small = "") {
     if (limit) limit.value = small;

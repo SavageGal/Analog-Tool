@@ -1,5 +1,12 @@
 # Changes
 
+## 0.13.0
+
+- Every design is now also checked with the supply, reference current, resistors and capacitors
+  at their limits, one at a time and all at once. The page says which part matters most.
+- The filter page shows where the whole curve can end up.
+- New guide on these variations, with an example to work out on paper.
+
 ## 0.12.0
 
 - New on the differential pair and op-amp pages: change any size, and see the result next to the

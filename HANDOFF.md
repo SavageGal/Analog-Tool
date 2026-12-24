@@ -1,15 +1,14 @@
 # Handoff
 
-Updated for version 0.12.0, 24 December 2026. Update this file with every build.
+Updated for version 0.13.0, 24 December 2026. Update this file with every build.
 
 ## Where things stand
 
 - **Goal:** an efficient Windows app for learning and doing analog circuit design,
   which anyone can download.
-- **Latest build:** 0.12.0 lets people change any size of a pair or op-amp and compare the results. Since 0.4.0, GitHub tests each version on
+- **Latest build:** 0.13.0 checks designs with the supply, reference current, resistors and capacitors off. Since 0.4.0, GitHub tests each version on
   real Windows and publishes it by itself.
-- **Next:** add what other tools offer and this one lacks, in this order: variation
-  in the supply, resistors and capacitors; more filters; more circuits.
+- **Next:** add what other tools offer and this one lacks, in this order: more filters; more circuits.
 
 | Step | What | State |
 |---|---|---|
@@ -26,7 +25,8 @@ Updated for version 0.12.0, 24 December 2026. Update this file with every build.
 | 8 | Save, reopen and export designs | Done, 0.10.0 |
 | 9 | Transistor charts | Done, 0.11.0 |
 | 10 | Change a size and see what happens, and show the output swing | Done, 0.12.0 |
-| 11 | Variation in the supply, resistors and capacitors | Next |
+| 11 | Variation in the supply, resistors and capacitors | Done, 0.13.0 |
+| 12 | More filters: high-pass, band-pass, higher orders, named shapes | Next |
 
 ## How it works
 
@@ -100,6 +100,12 @@ simulates it. It doesn't size anything again. The sentence for each size is in `
 For the output range, a perfect helper amplifier drives the input so that the output goes to each voltage in
 turn. The gain there is the slope of the output against that input.
 
+The page asks for `/tolerance` last. `tolerance.py` simulates typical transistors with one part at its limit, then with
+every mix of limits. The supply is part of `amplifier.conditions`, and `run_spice` writes it into the circuit file. So each circuit
+must have the line `Vdd vdd 0 {VDD}` exactly. The limits come from
+[SkyWater's device details](https://skywater-pdk.readthedocs.io/en/main/rules/device-details.html): 20 squares of P+ poly
+for the resistors, and the MiM capacitor. "Reach the targets everywhere" doesn't aim for these limits, but usually covers them.
+
 The app itself uses only Python's standard library. Keep it that way if you can,
 because every added package has to be bundled into the installer.
 
@@ -120,8 +126,8 @@ version back, don't push the new `VERSION` yet.
 ## Testing
 
 Run `test_sizing.py`, `test_diffpair.py`, `test_opamp.py`, `test_filter.py`,
-`test_corners.py`, `test_mismatch.py`, `test_noise.py`, `test_designs.py`, `test_charts.py` and
-`test_change.py` first. The first four size 20 to 25
+`test_corners.py`, `test_mismatch.py`, `test_noise.py`, `test_designs.py`, `test_charts.py`,
+`test_change.py` and `test_tolerance.py` first. The first four size 20 to 25
 random targets and simulate every one.
 
 Then install the build. On the sizing page, the first design should be 9.45 um by
