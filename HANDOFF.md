@@ -1,14 +1,14 @@
 # Handoff
 
-Updated for version 0.4.0, 24 December 2026. Update this file with every build.
+Updated for version 0.5.0, 24 December 2026. Update this file with every build.
 
 ## Where things stand
 
 - **Goal:** an efficient Windows app for learning and doing analog circuit design,
   which anyone can download.
-- **Latest build:** 0.4.0 adds the two-stage op-amp. It is the first version that GitHub
-  tests on real Windows and publishes by itself.
-- **Next:** the active filter, which can use the op-amp as its amplifier.
+- **Latest build:** 0.5.0 adds the active filter. Since 0.4.0, GitHub tests each version on
+  real Windows and publishes it by itself.
+- **Next:** nothing is planned. Every circuit in the original plan is done.
 
 | Step | What | State |
 |---|---|---|
@@ -17,7 +17,7 @@ Updated for version 0.4.0, 24 December 2026. Update this file with every build.
 | 3 | Show the target against the simulated result | Done as part of step 2, 0.2.0 |
 | 4a | Differential pair | Done, 0.3.0 |
 | 4b | Two-stage op-amp | Done, 0.4.0 |
-| 4c | Active filter | Planned |
+| 4c | Active filter | Done, 0.5.0 |
 
 ## How it works
 
@@ -43,6 +43,12 @@ mirror's length and gate voltage, over an NMOS that copies the tail's reference.
 20 capacitors for each length and keeps the one that needs the least current. The driver's
 gm comes from the phase margin. It aims 7% high on speed and 2 degrees high on phase.
 
+For the filter, `filter.py` works out the resistors and capacitors from the cutoff and Q.
+It then finds the slowest op-amp that keeps the gain error within the target, using a simple
+model of an op-amp, and has `opamp.py` size it. If the simulated error is still too large, it
+asks for a faster op-amp and tries again. The simulation also measures the capacitance of the
+op-amp's input, which is taken off the smaller capacitor.
+
 The app itself uses only Python's standard library. Keep it that way if you can,
 because every added package has to be bundled into the installer.
 
@@ -62,14 +68,15 @@ version back, don't push the new `VERSION` yet.
 
 ## Testing
 
-Run `test_sizing.py`, `test_diffpair.py` and `test_opamp.py` first. Each sizes 25 random
-targets and simulates every one.
+Run `test_sizing.py`, `test_diffpair.py`, `test_opamp.py` and `test_filter.py`
+first. Each sizes 20 to 25 random targets and simulates every one.
 
 Then install the build. On the sizing page, the first design should be 9.45 um by
 0.18 um and reach both targets. On the hand page, check that the starting design gives a gain of 8.33 by hand and
 8.51 simulated. On the differential pair page, the first design should have a pair of
 2.90 um by 1 um and a simulated gain of about 56.8. On the op-amp page, it should have a driver of 14.8 um by
-0.7 um, a gain of about 1180 and a phase margin of about 65 degrees. Then try the other buttons, an impossible width such as 200, and
+0.7 um, a gain of about 1180 and a phase margin of about 65 degrees. On the filter page, it should have two
+resistors of 113 kohm and a simulated error of about 3.4%. Then try the other buttons, an impossible width such as 200, and
 closing the window (`pythonw.exe` should be gone from Task Manager after a few
 seconds).
 
@@ -98,6 +105,8 @@ You can test the Windows build on Linux with Wine, with these catches:
   voltage without letting signals feed back. They aren't part of the design.
 - The op-amp calculator skips designs whose mirror has under 0.35 V from gate to source,
   because the tables end at 0.2 V and the transistors are barely on there.
+- High-Q filters need a very fast op-amp and a large C1, so at higher cutoffs the filter page
+  often says no op-amp is fast enough. That is a real limit of this circuit.
 - ngspice versions differ slightly. Version 42 gives 8.34 by hand where 47 gives 8.33.
 - The SKY130 model covers widths below 100 um and lengths of 0.15 um and up.
 - The model has no wiring or junction capacitance unless a layout is described, so

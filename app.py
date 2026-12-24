@@ -2,7 +2,8 @@
 
 Double-clicking the app runs this file. It starts a small web server that only
 this computer can reach, shows ui.html in its own window, and runs the
-simulations in amplifier.py, sizing.py, diffpair.py and opamp.py when the window asks.
+simulations in amplifier.py, sizing.py, diffpair.py, opamp.py and filter.py when the window
+asks.
 It stops by itself when the window is closed.
 
 For development:  python app.py --no-window   (prints the address to open)
@@ -24,6 +25,7 @@ from pathlib import Path
 
 import amplifier
 import diffpair
+import filter as lowpass
 import opamp
 import sizing
 
@@ -100,7 +102,9 @@ class Handler(BaseHTTPRequestHandler):
                 f"/{TOKEN}/pair": (("gain", "speed", "load", "gmid"),
                                    diffpair.check_targets, diffpair.run_pair),
                 f"/{TOKEN}/opamp": (("gain", "speed", "load", "margin", "gmid"),
-                                    opamp.check_targets, opamp.run_opamp)}
+                                    opamp.check_targets, opamp.run_opamp),
+                f"/{TOKEN}/filter": (("cutoff", "q", "cap", "load", "within"),
+                                     lowpass.check_targets, lowpass.run_filter)}
         if self.path not in jobs:
             return self.send(404, b"{}")
         names, check, run = jobs[self.path]
@@ -110,7 +114,8 @@ class Handler(BaseHTTPRequestHandler):
             values = [float(asked[name]) for name in names]
             # The sizing pages can also ask for one particular length
             extra = ({"length": float(asked["length"])}
-                     if run is not amplifier.run_design and "length" in asked else {})
+                     if "length" in asked and run in (
+                         sizing.run_sizing, diffpair.run_pair, opamp.run_opamp) else {})
         except (ValueError, KeyError, TypeError):
             return self.reply({"error": "Every value must be a number."})
         problem = check(*values)

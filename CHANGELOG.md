@@ -1,5 +1,10 @@
 # Changes
 
+## 0.5.0
+
+- New page: design an active low-pass filter from its cutoff, sharpness and accuracy.
+- The filter page sizes the op-amp it needs, and can open it on the op-amp page.
+
 ## 0.4.0
 
 - New page: size a two-stage op-amp from its gain, speed, load and phase margin.

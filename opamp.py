@@ -120,22 +120,14 @@ def size(gain, speed, margin, load_c, gmid):
 
 # ------------------------------------------------------------- the simulation
 
-def simulate(d, load_c):
-    """Gain and phase with the loop open, then a step with the output fed back."""
+def circuit(d):
+    """The models, the op-amp as a subcircuit, and its supply and reference current."""
     def fet(name, nodes, device, t, length):
         return (f"X{name} {nodes} {device} w={t['each']:.6g} l={length} "
                 f"m={t['copies']}")
 
     pair, mirror, tail, length = d["pair"], d["mirror"], d["tail"], d["length"]
-    inside = [("m1", NFET), ("m2", NFET), ("m3", PFET), ("m4", PFET), ("m5", NFET),
-              ("m6", PFET), ("m7", NFET)]
-    wanted = " ".join(f"@m.xopen.x{name}.m{device}[{key}]" for name, device in inside
-                      for key in ("id", "gm", "gds", "vds", "vdsat"))
-    start = max(d["speed"] / d["gain"] / 100, 1e-3)
-    half = 4 / d["speed"]                               # time for one step to settle
-    edge = half / 1000
-    netlist = f"""* Two-stage op-amp
-{MODEL}
+    return f"""{MODEL}
 {PMODEL}
 .subckt opamp plus minus out vdd ref
 {fet("m1", "left minus tail 0", NFET, pair, length)}
@@ -150,7 +142,20 @@ CC middle out {d["cap"]:.6g}
 .ends
 Vdd vdd 0 {VDD}
 Iref vdd ref {d["tail_current"]:.6g}
-{fet("m8", "ref ref 0 0", NFET, tail, TAIL_LENGTH)}
+{fet("m8", "ref ref 0 0", NFET, tail, TAIL_LENGTH)}"""
+
+
+def simulate(d, load_c):
+    """Gain and phase with the loop open, then a step with the output fed back."""
+    inside = [("m1", NFET), ("m2", NFET), ("m3", PFET), ("m4", PFET), ("m5", NFET),
+              ("m6", PFET), ("m7", NFET)]
+    wanted = " ".join(f"@m.xopen.x{name}.m{device}[{key}]" for name, device in inside
+                      for key in ("id", "gm", "gds", "vds", "vdsat"))
+    start = max(d["speed"] / d["gain"] / 100, 1e-3)
+    half = 4 / d["speed"]                               # time for one step to settle
+    edge = half / 1000
+    netlist = f"""* Two-stage op-amp
+{circuit(d)}
 * Open loop: the huge coil passes the steady output voltage back, to set the bias,
 * but blocks every signal.
 Vin in 0 dc {VCM} ac 1

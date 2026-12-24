@@ -136,6 +136,7 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
     <button type="button" role="tab" id="tab-hand" aria-controls="view-hand" aria-selected="false" tabindex="-1">Check an amplifier by hand</button>
     <button type="button" role="tab" id="tab-pair" aria-controls="view-pair" aria-selected="false" tabindex="-1">Size a differential pair</button>
     <button type="button" role="tab" id="tab-opamp" aria-controls="view-opamp" aria-selected="false" tabindex="-1">Size an op-amp</button>
+    <button type="button" role="tab" id="tab-filter" aria-controls="view-filter" aria-selected="false" tabindex="-1">Design a filter</button>
   </nav>
 
   <div id="view-size" role="tabpanel" aria-labelledby="tab-size">
@@ -404,6 +405,76 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
       still gain, feedback pushes the wrong way and the op-amp oscillates. The capacitor slows the first stage on
       purpose, so the gain has already fallen to 1 before that happens. The phase left over is the phase margin.</p>
     <ol id="o-steps"></ol>
+  </section>
+  </div>
+
+  <div id="view-filter" role="tabpanel" aria-labelledby="tab-filter" hidden>
+  <div class="problem" role="alert" hidden></div>
+  <div class="bench wide">
+    <form autocomplete="off">
+      <label>Cutoff frequency
+        <span class="field"><input id="f-cutoff" inputmode="decimal" value="1"><span>MHz</span></span></label>
+      <label>Sharpness, Q, 0.5 to 3
+        <span class="field"><input id="f-q" inputmode="decimal" value="0.707"></span></label>
+      <label>Largest gain error allowed
+        <span class="field"><input id="f-within" inputmode="decimal" value="5"><span>%</span></span></label>
+      <label>Smaller capacitor
+        <span class="field"><input id="f-cap" inputmode="decimal" value="1"><span>pF</span></span></label>
+      <label>Load capacitor
+        <span class="field"><input id="f-load" inputmode="decimal" value="1"><span>pF</span></span></label>
+      <div class="try">
+        <h2>Try these</h2>
+        <button type="button" data-set="1,0.707,5,1,1">Flattest curve</button>
+        <button type="button" data-set="1,0.577,5,1,1">Cleanest step</button>
+        <button type="button" data-set="1,1.3,5,1,1">Sharper corner</button>
+        <button type="button" data-set="1,0.707,1.5,1,1">More accurate</button>
+        <button type="button" data-set="0.02,0.707,5,5,1">Audio, 20 kHz</button>
+      </div>
+    </form>
+    <div class="schematic live"><svg viewBox="0 0 600 350" role="img" aria-label="Sallen-Key low-pass filter: two resistors in series, a capacitor to ground, a capacitor to the output, and an op-amp copying its input">
+      <g class="wire">
+        <path d="M45 205H80l5-8 10 16 10-16 10 16 10-16 10 16 5-8H200l5-8 10 16 10-16 10 16 10-16 10 16 5-8H340M340 130V230L430 180ZM430 180H515"/>
+        <path d="M170 205V80H308M308 66V94M316 66V94M316 80H460V180M460 115H322V155H340"/>
+        <path d="M300 205V262M286 262H314M286 270H314M300 270V306M280 306H320M288 313H312M295 320H305"/>
+        <path d="M347 155H357M347 205H357M352 200V210"/>
+      </g>
+      <g fill="#18241d"><circle cx="170" cy="205" r="4"/><circle cx="300" cy="205" r="4"/><circle cx="460" cy="180" r="4"/><circle cx="460" cy="115" r="4"/></g>
+      <g fill="#e9f1e4" stroke="#18241d" stroke-width="2.2"><circle cx="40" cy="205" r="5"/><circle cx="520" cy="180" r="5"/></g>
+      <text x="40" y="188" text-anchor="middle">Input</text>
+      <text x="110" y="240" text-anchor="middle" class="value" id="f-r1"></text><text x="230" y="240" text-anchor="middle" class="value" id="f-r2"></text>
+      <text x="312" y="34" text-anchor="middle">Larger capacitor</text><text x="312" y="56" text-anchor="middle" class="value" id="f-c1"></text>
+      <text x="326" y="264">Smaller capacitor</text><text x="326" y="286" class="value" id="f-c2"></text>
+      <text x="478" y="128">Op-amp current</text><text x="478" y="150" class="value" id="f-amp"></text>
+      <text x="520" y="206" text-anchor="middle">Output</text><text x="520" y="225" text-anchor="middle" id="f-cl"></text>
+      <text x="300" y="343" text-anchor="middle">Input and output rest at 1.1 V</text>
+    </svg></div>
+    <section class="results live">
+      <h2>How close is it to a perfect filter?</h2>
+      <table>
+        <thead><tr><th scope="col">Result</th><th scope="col"><i class="key hand"></i>Perfect</th>
+          <th scope="col"><i class="key sim"></i>Simulated</th></tr></thead>
+        <tbody id="f-rows"></tbody>
+      </table>
+      <p class="verdict" id="f-verdict" aria-live="polite"></p>
+    </section>
+  </div>
+  <div class="plots live">
+    <section class="plot"><h2>What gets through at each frequency</h2>
+      <p class="legend"><span><i class="key hand"></i>Perfect filter</span><span><i class="key sim"></i>Simulated</span></p>
+      <div id="f-gain-plot"></div><p class="readout" id="f-gain-read"></p></section>
+    <section class="plot"><h2>Response to a 0.1 V step</h2>
+      <p class="legend"><span><i class="key" style="background:#18241d"></i>Input</span><span><i class="key sim"></i>Output</span></p>
+      <div id="f-step-plot"></div><p class="readout" id="f-step-read"></p></section>
+    <section class="full"><h2>The op-amp inside</h2>
+      <p class="legend" id="f-inside"></p>
+      <button type="button" class="plain" id="to-opamp">Open this op-amp</button></section>
+  </div>
+  <section class="working live">
+    <h2>How the parts were found</h2>
+    <p>At low frequency the capacitors do nothing, and the op-amp copies the input to the output. At high
+      frequency they pass signals easily, so the smaller one shorts the signal to ground. The larger one feeds the
+      output back, which holds the gain up near the cutoff and makes the corner sharper.</p>
+    <ol id="f-steps"></ol>
   </section>
   </div>
 
@@ -805,6 +876,14 @@ function opampSteps(c, asked) {
   ].map(([t, why, sum]) => `<li><div><strong>${t}</strong><br>${why}</div><div class="sum">${sum}</div></li>`).join("");
 }
 
+function timeTicks(end) {                      // seconds -> [ticks, unit name]
+  const [scale, name] = [[1, "s"], [1e3, "ms"], [1e6, "µs"], [1e9, "ns"]].find(([q]) => end * q >= 2) || [1e12, "ps"];
+  const last = end * scale, mag = 10 ** Math.floor(Math.log10(last)), gap = [0.2, 0.5, 1, 2].map(q => q * mag).find(q => last / q <= 6);
+  const ticks = [];
+  for (let q = 0; q <= last * 1.0001; q += gap) ticks.push([q / last, String(+q.toPrecision(3))]);
+  return [ticks, name];
+}
+
 function opampPlots(d) {
   const r = d.response, f = r.map(p => p[0]), s = d.sim;
   const lo = Math.floor(Math.log10(f[0])), hi = 10, x = v => X((Math.log10(v) - lo) / (hi - lo));
@@ -825,13 +904,81 @@ function opampPlots(d) {
   hover($("o-phase-plot"), $("o-phase-read"), f.length, i => x(f[i]), i => `${unit(f[i], "Hz")}: ${r[i][2].toFixed(0)}°`.replace("-", "−"),
     s.phase_margin === null ? rest : `The dot is ${Math.round(s.phase_margin)}° above −180°. That is the phase margin.`);
 
-  const w = d.step, end = w.at(-1)[0], [scale, name] = [[1, "s"], [1e3, "ms"], [1e6, "µs"], [1e9, "ns"]].find(([q]) => end * q >= 2) || [1e12, "ps"];
-  const last = end * scale, mag = 10 ** Math.floor(Math.log10(last)), gap = [0.2, 0.5, 1, 2].map(q => q * mag).find(q => last / q <= 6);
-  const tx = t => X(t / end), vy = q => Y((q - 0.95) / 0.3), tt = [];
-  for (let q = 0; q <= last; q += gap) tt.push([q / last, String(+q.toPrecision(3))]);
+  const w = d.step, end = w.at(-1)[0], [tt, name] = timeTicks(end), tx = t => X(t / end), vy = q => Y((q - 0.95) / 0.3);
   $("o-step-plot").innerHTML = frame(tt, [0.95, 1, 1.05, 1.1, 1.15, 1.2, 1.25].map(q => [(q - 0.95) / 0.3, q.toFixed(2)]),
     `Time, ${name}`, "Voltage, V", path(w.map(p => [tx(p[0]), vy(p[1])]), INK) + path(w.map(p => [tx(p[0]), vy(p[2])]), SIM));
   hover($("o-step-plot"), $("o-step-read"), w.length, i => tx(w[i][0]),
+    i => `${unit(w[i][0], "s")}: input ${w[i][1].toFixed(3)} V, output ${w[i][2].toFixed(3)} V`, rest);
+}
+
+/* ---------- the filter ---------- */
+let filtered;
+const percent = x => digits(x * 100, 2) + "%";
+function showFilter(d, asked) {
+  const c = filtered = d.chosen;
+  if (!c) return (d.speed_needed === null
+    ? "No op-amp could be that accurate at this sharpness. "
+    : `This needs an op-amp with a speed of about ${unit(d.speed_needed, "Hz")}, faster than this tool can make for these capacitors. `) +
+    "Lower the cutoff or the sharpness, use a smaller capacitor, or allow more error.";
+  const s = d.sim, q = asked.q, top = q > Math.SQRT1_2 ? q * q / Math.sqrt(q * q - 0.25) : 1;
+  const say = { r1: unit(c.r, "Ω"), r2: unit(c.r, "Ω"), c1: unit(c.c1, "F"), c2: unit(c.c2 - c.input_c, "F"),
+    amp: unit(s.supply_current, "A"), cl: `into ${unit(asked.load * 1e-12, "F")}` };
+  for (const [name, text] of Object.entries(say)) $("f-" + name).textContent = text;
+
+  const line = (name, a, b, kind = "") => `<tr><td>${name}</td><td>${a}</td><td class="${kind}">${b}</td></tr>`;
+  const ok = s.error <= d.within * 1.01;
+  const swing = q > 0.5 ? Math.exp(-Math.PI / Math.sqrt(4 * q * q - 1)) : 0;
+  const some = x => x < 0.0005 ? "None" : percent(x);
+  $("f-rows").innerHTML = line("Gain falls to 71% at", unit(c.half_power, "Hz"), unit(s.half_power, "Hz")) +
+    line(`Largest gain error below that, ${asked.within}% allowed`, "None", percent(s.error), ok ? "met" : "far") +
+    line("Gain at 10 × the cutoff", percent(1 / Math.hypot(99, 10 / q)), percent(s.at_ten)) +
+    line("Highest gain", digits(top) + "×", digits(s.peak) + "×") +
+    line("Overshoot after a step", some(swing), some(s.overshoot)) +
+    line("Power, with reference", "", unit((s.supply_current + c.opamp.tail_current) * 1.8, "W"));
+  $("f-verdict").textContent = filterVerdict(d, asked, ok);
+  $("f-inside").textContent = `A two-stage op-amp with a gain of ${digits(c.opamp.gain)}× and a speed of ${unit(c.opamp_speed, "Hz")}, driving ${unit(c.opamp_load, "F")}. Its transistors are ${c.opamp.length} µm long.`;
+  filterSteps(d, asked);
+  filterPlots(d);
+}
+
+function filterVerdict(d, asked, ok) {
+  const c = d.chosen, s = d.sim, leak = s.at_ten * Math.hypot(99, 10 / asked.q);
+  if (!ok) return "This is as close as the app could get. Allow more error, or lower the cutoff or the sharpness.";
+  if (c.r > 2e7) return `The resistors are ${unit(c.r, "Ω")} each, which would be enormous on a chip. A larger capacitor would bring them down.`;
+  if (leak > 1.5) return `Below the cutoff this is as accurate as you asked, but at 10 × the cutoff it lets through ${digits(leak, 2)} times more than a perfect filter. The op-amp is too slow there to hold its output still. Allow less error to get a faster one.`;
+  if (asked.q > 1) return `A sharp filter needs a fast op-amp. This one is ${digits(c.ratio)} times faster than the cutoff, and it takes most of the design effort and power.`;
+  return "The filter follows the perfect curve closely, both below the cutoff and well above it.";
+}
+
+function filterSteps(d, asked) {
+  const c = d.chosen, F = x => unit(x, "F");
+  $("f-steps").innerHTML = [
+    ["Sharpness decides the capacitor ratio", "Q says how the gain behaves near the cutoff. At 0.707 it stays flat for as long as possible. Higher values make a peak. With equal resistors, Q depends only on the ratio of the capacitors.",
+      `C<sub>1</sub> = 4 Q² × C<sub>2</sub> = 4 × ${asked.q}² × ${F(c.c2)} = <b>${F(c.c1)}</b>`],
+    ["Cutoff decides the resistors", "Smaller capacitors need larger resistors for the same cutoff. They also make the op-amp’s job easier.",
+      `R = 1 / (2π × ${unit(c.cutoff, "Hz")} × √(${F(c.c1)} × ${F(c.c2)})) = <b>${unit(c.r, "Ω")}</b> each`],
+    ["Accuracy decides the op-amp’s speed", "A real op-amp copies its input a little late, and that bends the curve. The app calculates the error for different speeds and takes the slowest one that is good enough." + (d.tries > 1 ? ` The simulation showed more error than that, so it raised the speed. This is try ${d.tries}.` : ""),
+      `Op-amp speed = ${digits(c.ratio)} × the cutoff = <b>${unit(c.opamp_speed, "Hz")}</b>`],
+    ["Size the op-amp", "It has to drive the load and the larger capacitor. The app sizes it as on the op-amp page, with a phase margin of 60°.",
+      `Load = ${F(asked.load * 1e-12)} + ${F(c.c1)} = ${F(c.opamp_load)}<br>Current = <b>${unit(c.supply_current, "A")}</b>`],
+    ["Allow for the op-amp’s input", "The op-amp’s input transistor has some capacitance of its own, and it adds to the smaller capacitor. The simulation measures it, and the app makes the capacitor that much smaller.",
+      c.input_c ? `${F(c.c2)} − ${F(c.input_c)} = <b>${F(c.c2 - c.input_c)}</b>` : `Under 0.5% here, so it stays at <b>${F(c.c2)}</b>`]
+  ].map(([t, why, sum]) => `<li><div><strong>${t}</strong><br>${why}</div><div class="sum">${sum}</div></li>`).join("");
+}
+
+function filterPlots(d) {
+  const g = d.gain, lo = Math.log10(g[0][0]), hi = Math.log10(g.at(-1)[0]), rest = "Point at the plot to read values.";
+  const x = v => X((Math.log10(v) - lo) / (hi - lo)), y = v => Y((Math.log10(v) + 5) / 6), xt = [];
+  for (let n = Math.ceil(lo - 1e-6); n <= hi + 1e-6; n++) xt.push([(n - lo) / (hi - lo), unit(10 ** n, "Hz").replace(/\.0+ /, " ")]);
+  $("f-gain-plot").innerHTML = frame(xt, [-5, -4, -3, -2, -1, 0, 1].map(n => [(n + 5) / 6, n < -3 ? "10" + { 4: "⁻⁴", 5: "⁻⁵" }[-n] : String(10 ** n), n === 0]),
+    "Frequency", "Gain", path(g.map(p => [x(p[0]), y(p[1])]), SIM) + path(g.map((p, i) => [x(p[0]), y(d.ideal[i])]), HAND, "7 5"));
+  hover($("f-gain-plot"), $("f-gain-read"), g.length, i => x(g[i][0]),
+    i => `${unit(g[i][0], "Hz")}: ${digits(d.ideal[i])}× perfect, ${digits(g[i][1])}× simulated`, rest);
+
+  const w = d.step, [tt, name] = timeTicks(w.at(-1)[0]), tx = t => X(t / w.at(-1)[0]), vy = v => Y((v - 1.02) / 0.18);
+  $("f-step-plot").innerHTML = frame(tt, [1.02, 1.05, 1.08, 1.11, 1.14, 1.17, 1.2].map(v => [(v - 1.02) / 0.18, v.toFixed(2)]),
+    `Time, ${name}`, "Voltage, V", path(w.map(p => [tx(p[0]), vy(p[1])]), INK) + path(w.map(p => [tx(p[0]), vy(p[2])]), SIM));
+  hover($("f-step-plot"), $("f-step-read"), w.length, i => tx(w[i][0]),
     i => `${unit(w[i][0], "s")}: input ${w[i][1].toFixed(3)} V, output ${w[i][2].toFixed(3)} V`, rest);
 }
 
@@ -886,6 +1033,7 @@ const byHand = page("view-hand", "design", { current: "current", width: "width",
 
 const pairs = page("view-pair", "pair", { gain: "p-gain", speed: "p-speed", load: "p-load", gmid: "p-gmid" }, showPair);
 const opamps = page("view-opamp", "opamp", { gain: "o-gain", speed: "o-speed", load: "o-load", margin: "o-margin", gmid: "o-gmid" }, showOpamp);
+const filters = page("view-filter", "filter", { cutoff: "f-cutoff", q: "f-q", within: "f-within", cap: "f-cap", load: "f-load" }, showFilter);
 
 for (const [table, tool] of [["z-lengths", sizing], ["p-lengths", pairs], ["o-lengths", opamps]]) {
   $(table).addEventListener("change", e => tool.also({ length: Number(e.target.value) }));
@@ -898,7 +1046,8 @@ for (const [table, tool] of [["z-lengths", sizing], ["p-lengths", pairs], ["o-le
 const AMPLIFIER = ["Common-source amplifier", "One transistor, one resistor, 1.8 V supply."];
 const TABS = { size: [sizing, ...AMPLIFIER], hand: [byHand, ...AMPLIFIER],
   pair: [pairs, "Differential pair", "Amplifies the difference between two inputs. 1.8 V supply."],
-  opamp: [opamps, "Two-stage op-amp", "A differential pair followed by a second amplifier. 1.8 V supply."] };
+  opamp: [opamps, "Two-stage op-amp", "A differential pair followed by a second amplifier. 1.8 V supply."],
+  filter: [filters, "Low-pass filter", "Keeps slow signals and removes fast ones. 1.8 V supply."] };
 const names = Object.keys(TABS), seen = new Set(["size"]);
 function open(name) {
   for (const n of names) {
@@ -922,6 +1071,10 @@ names.forEach((n, i) => {
 $("to-hand").addEventListener("click", () => {
   seen.add("hand"); open("hand"); scrollTo(0, 0);
   byHand.set([+(sized.current * 1e6).toPrecision(4), +sized.width.toFixed(2), sized.length, $("t-load").value]);
+});
+$("to-opamp").addEventListener("click", () => {
+  seen.add("opamp"); open("opamp"); scrollTo(0, 0);
+  opamps.set([filtered.opamp_gain, +(filtered.opamp_speed / 1e6).toPrecision(4), +(filtered.opamp_load * 1e12).toPrecision(4), 60, 15]);
 });
 new EventSource("alive");                      // tells the app this window is open
 sizing.run();
