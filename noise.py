@@ -1,0 +1,240 @@
+"""Step 7: how much noise a design adds, and where it comes from.
+
+    python noise.py          the differential pair's starting design
+
+The current in a transistor or a resistor is never perfectly steady. There are two kinds
+of noise here:
+
+  Thermal noise    Heat shakes the electrons. It is equally strong at every frequency.
+  Flicker noise    Electrons get caught in the oxide and are let go again. It is strongest
+                   at low frequencies, and weaker in large transistors.
+
+Noise is given as a density, in volts per square root of a hertz, because the amount
+depends on how wide a range of frequencies you listen to. Independent noises add up as
+squares.
+
+To compare it with a signal, all noise is stated as if it came in at the input. For the
+filter, whose gain is 1, it is measured at the output instead.
+"""
+
+import math
+
+import diffpair
+import filter as lowpass
+import opamp
+from amplifier import MODEL, NFET, PFET, PMODEL, VDD, run_spice
+from diffpair import TAIL_LENGTH
+from make_table import VCM
+
+KT4 = 4 * 1.380649e-23 * 300.15             # 4kT at 27 degrees, in joules
+LOWEST = 10                                 # Hz; where adding up the noise starts
+SLOPE = {NFET: 0.84, PFET: 0.88}            # flicker noise falls as 1 / f^this
+
+# For each tool: the input source, and which parts belong together
+GROUPS = {
+    "size": ("Vin", {"Transistor": ["m1"], "Resistor": ["rd"]}),
+    "pair": ("Vd", {"Pair": ["m1", "m2"], "Mirror": ["m3", "m4"], "Tail": ["m5", "m6"]}),
+    "opamp": ("Vin", {"Pair": ["m1", "m2"], "Mirror": ["m3", "m4"], "Tail": ["m5", "m8"],
+                      "Second stage": ["m6", "m7", "rz"]}),
+    "filter": ("Vin", {"Resistors": ["r1", "r2"], "Op-amp’s pair": ["m1", "m2"],
+                       "Op-amp’s mirror": ["m3", "m4"],
+                       "Rest of the op-amp": ["m5", "m6", "m7", "m8", "rz"]})}
+PMOS = {"m3", "m4"}                         # and m6 in the op-amp
+
+
+def circuit(tool, d, load_c):
+    """The netlist, and the prefix of the names of parts inside the op-amp."""
+    if tool == "size":
+        return f"""{MODEL}
+Vdd vdd 0 {VDD}
+Vin in 0 dc {d["vgs"]:.6g} ac 1
+RD vdd out {d["rd"]:.6g}
+CL out 0 {load_c:.6g}
+XM1 out in 0 0 {NFET} w={d["each"]:.6g} l={d["length"]} m={d["copies"]}""", ""
+    if tool == "pair":
+        return diffpair.circuit(d, load_c), ""
+    if tool == "opamp":                     # with the loop open, as in opamp.simulate()
+        return f"""{opamp.circuit(d)}
+Vin in 0 dc {VCM} ac 1
+Xopen in back out vdd ref opamp
+CL out 0 {load_c:.6g}
+Lback out back 1e12
+Cback back 0 1""", "xopen."
+    return f"{lowpass.circuit(d, load_c)}\nVin in 0 dc {VCM} ac 1", "xamp."
+
+
+def simulate(tool, d, load_c, top):
+    """[frequency, total, one column for each group] in V^2/Hz, and the flicker part."""
+    source, groups = GROUPS[tool]
+    lines, inside = circuit(tool, d, load_c)
+    columns = ["onoise_spectrum", "inoise_spectrum"]
+    for part in sum(groups.values(), []):
+        if part.startswith("r"):
+            columns.append(f"onoise_r.{inside}rz" if part == "rz" else f"onoise_{part}")
+        else:
+            device = PFET if part in PMOS or (part == "m6" and inside) else NFET
+            where = "" if part == "m8" else inside
+            columns += [f"onoise.m.{where}x{part}.m{device}",
+                        f"onoise.m.{where}x{part}.m{device}.1overf"]
+    text = f"""* Noise
+{lines}
+.control
+set wr_singlescale
+noise v(out) {source} dec 10 1 {top:.6g} 1
+setplot noise1
+wrdata noise.txt {" ".join(columns)}
+quit
+.endc
+.end
+"""
+    rows = run_spice("noise", text, ["noise.txt"])[0]
+    spectrum, flicker = [], []
+    for f, out, at_input, *rest in rows:
+        scale = 1.0 if tool == "filter" else (at_input / out) ** 2
+        values, sums, slow = iter(rest), [], 0.0
+        for parts in groups.values():
+            total = 0.0
+            for part in parts:
+                total += next(values) ** 2
+                if part.startswith("m"):
+                    slow += next(values) ** 2
+            sums.append(total * scale)
+        spectrum.append([f, out * out * scale, *sums])
+        flicker.append(slow * scale)
+    return spectrum, flicker
+
+
+# --------------------------------------------------------------------- by hand
+
+def measure(transistors):
+    """Simulate each transistor alone, and state its noise as a voltage at its gate.
+
+    `transistors` maps a name to (device, size, length, drain, gate and source voltage).
+    Returns gm, the thermal noise in V^2/Hz, and the flicker noise in V^2/Hz at 1 Hz.
+    """
+    lines, control, outputs = [], [], []
+    for n, (device, size, length, drain, gate, source) in enumerate(transistors.values()):
+        body = VDD if device == PFET else 0
+        name = f"m.xm{n}.m{device}"
+        lines.append(f"""Vd{n} d{n} 0 {drain:.6g}
+Vg{n} g{n} 0 {gate:.6g} ac 1
+Vs{n} s{n} 0 {source:.6g}
+Vb{n} b{n} 0 {body}
+XM{n} d{n} g{n} s{n} b{n} {device} w={size["each"]:.6g} l={length} m={size["copies"]}
+H{n} out{n} 0 Vd{n} 1""")
+        control.append(f"""noise v(out{n}) Vg{n} dec 1 1 10 1
+setplot noise{2 * n + 1}
+wrdata alone_{n}.txt onoise_spectrum inoise_spectrum onoise.{name}.id onoise.{name}.1overf""")
+        outputs.append(f"alone_{n}.txt")
+    text = "\n".join(["* Each transistor alone", MODEL, PMODEL, *lines, ".control",
+                      "set wr_singlescale", *control, "quit", ".endc", ".end", ""])
+    found = {}
+    for (name, t), rows in zip(transistors.items(), run_spice("alone", text, outputs)):
+        gm = rows[0][1] / rows[0][2]
+        found[name] = {"gm": gm, "thermal": (rows[0][3] / gm) ** 2,
+                       "flicker": (rows[0][4] / gm) ** 2, "slope": SLOPE[t[0]]}
+    return found
+
+
+def by_hand(tool, d):
+    """The numbers for the hand calculation, and the noise density they give at `f`."""
+    if tool == "size":
+        alone = measure({"transistor": (NFET, d, d["length"], VDD / 2, d["vgs"], 0)})
+        resistor = KT4 / d["rd"] / alone["transistor"]["gm"] ** 2
+        return {**alone, "resistor": resistor}, \
+            lambda f: at_gate(alone["transistor"], f) + resistor
+    amp = d["opamp"] if tool == "filter" else d
+    low, vgs = amp["tail_voltage"], amp["mirror"]["vgs"]
+    alone = measure({
+        "pair": (NFET, amp["pair"], amp["length"], VDD - vgs, VCM, low),
+        "mirror": (PFET, amp["mirror"], amp["mirror"]["length"], VDD - vgs, VDD - vgs, VDD)})
+    ratio = alone["mirror"]["gm"] / alone["pair"]["gm"]
+
+    def amplifier(f):
+        return 2 * at_gate(alone["pair"], f) + 2 * ratio ** 2 * at_gate(alone["mirror"], f)
+
+    if tool != "filter":
+        return {**alone, "ratio": ratio}, amplifier
+    resistor = KT4 * d["r"]
+
+    def output(f):
+        """Each source goes to the output in its own way. The filter only weakens the
+        noise of the resistors. The op-amp's own noise gets through up to its speed."""
+        s = 2j * math.pi * f
+        a, b = s * d["r"] * d["c1"], s * d["r"] * d["c2"]
+        bottom = 1 + 2 * b + a * b
+        through = 1 / (bottom / (1 + 2 * b + a + a * b) + 1j * f / amp["speed"])
+        return (resistor * (1 + abs(1 + a) ** 2) / abs(bottom) ** 2
+                + amplifier(f) * abs(through) ** 2)
+
+    return {**alone, "ratio": ratio, "resistors": 2 * resistor}, output
+
+
+def at_gate(t, f):
+    return t["thermal"] + t["flicker"] / f ** t["slope"]
+
+
+# ----------------------------------------------------------------- adding it up
+
+def add_up(points, low, high):
+    """The area under [frequency, V^2/Hz] between two frequencies, in V^2.
+
+    Between two points the density is taken as a straight line on log scales.
+    """
+    total = 0.0
+    for (f1, a1), (f2, a2) in zip(points, points[1:]):
+        if a1 <= 0 or a2 <= 0 or f2 <= low or f1 >= high:
+            continue
+        slope = math.log(a2 / a1) / math.log(f2 / f1)
+        start, end = max(f1, low), min(f2, high)
+        if abs(slope + 1) < 1e-6:
+            total += a1 * f1 * math.log(end / start)
+        else:
+            total += a1 * f1 / (slope + 1) * ((end / f1) ** (slope + 1)
+                                              - (start / f1) ** (slope + 1))
+    return total
+
+
+def check(tool, d, load):
+    """Everything the page shows. `load` is in pF."""
+    # The filter's own output decides what counts. For the others, stop where the gain ends.
+    high = {"size": "bandwidth", "pair": "speed", "opamp": "speed", "filter": "cutoff"}[tool]
+    high = d[high] * (100 if tool == "filter" else 1)
+    spectrum, flicker = simulate(tool, d, load * 1e-12, high * 1.3)
+    numbers, density = by_hand(tool, d)
+    column = [row[0] for row in spectrum]
+    hand = [density(f) for f in column]
+
+    def rms(values):
+        return math.sqrt(add_up(list(zip(column, values)), LOWEST, high))
+
+    total = rms([row[1] for row in spectrum])
+    slow = rms(flicker)
+    return {"spectrum": [[f, math.sqrt(row[1]), math.sqrt(h)] for f, row, h in
+                         zip(column, spectrum, hand)],
+            "shares": {name: (rms([row[2 + n] for row in spectrum]) / total) ** 2
+                       for n, name in enumerate(GROUPS[tool][1])},
+            "band": [LOWEST, high], "total": total, "hand_total": rms(hand),
+            "flicker_share": (slow / total) ** 2,
+            # the frequency where thermal noise takes over, if it does
+            "corner": next((f for f, row, s in zip(column, spectrum, flicker)
+                            if s < row[1] / 2), None),
+            "hand": numbers}
+
+
+def main():
+    d = diffpair.run_pair(40, 10, 1, 15)["chosen"]
+    found = check("pair", d, 1)
+    print("Differential pair, starting design. Noise at the input:")
+    print(f"  {'Frequency':>12}{'By hand':>12}{'Simulated':>12}   uV per root hertz")
+    for f, simulated, hand in found["spectrum"][::10]:
+        print(f"  {f:12.0f}{hand * 1e6:12.3f}{simulated * 1e6:12.3f}")
+    low, high = found["band"]
+    print(f"  From {low} Hz to {high / 1e6:.3g} MHz, it adds up to {found['total'] * 1e6:.0f} uV. "
+          f"By hand: {found['hand_total'] * 1e6:.0f} uV.")
+    for name, share in found["shares"].items():
+        print(f"  {name}: {share * 100:.1f}%")
+
+
+if __name__ == "__main__":
+    main()

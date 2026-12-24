@@ -1,16 +1,15 @@
 # Handoff
 
-Updated for version 0.8.0, 24 December 2026. Update this file with every build.
+Updated for version 0.9.0, 24 December 2026. Update this file with every build.
 
 ## Where things stand
 
 - **Goal:** an efficient Windows app for learning and doing analog circuit design,
   which anyone can download.
-- **Latest build:** 0.8.0 checks random differences between matching transistors, and can size
-  a design for the largest offset you accept. Since 0.4.0, GitHub tests each version on
+- **Latest build:** 0.9.0 shows the noise of every design, and which parts cause it. Since 0.4.0, GitHub tests each version on
   real Windows and publishes it by itself.
-- **Next:** add what other tools offer and this one lacks, in this order: noise; saving,
-  reopening and exporting designs; transistor charts; changing a size to see what happens; variation
+- **Next:** add what other tools offer and this one lacks, in this order: saving, reopening
+  and exporting designs; transistor charts; changing a size to see what happens; variation
   in the supply, resistors and capacitors; more filters; more circuits.
 
 | Step | What | State |
@@ -24,7 +23,8 @@ Updated for version 0.8.0, 24 December 2026. Update this file with every build.
 | 5 | Check designs in heat and cold, with fast and slow transistors | Done, 0.6.0 |
 | 5b | A mirror that keeps the gain in heat | Done, 0.7.0 |
 | 6 | Random differences between transistors, and a target for the offset | Done, 0.8.0 |
-| 7 | Noise | Next |
+| 7 | Noise | Done, 0.9.0 |
+| 8 | Save, reopen and export designs | Next |
 
 ## How it works
 
@@ -74,6 +74,12 @@ needed, which is why 200 copies take under a second. The hand estimate is
 `diffpair.random_offset`. It uses the `match` column of `pair_table.json` and `mirror_table.json`,
 which is 1 / (standard deviation of the gate voltage)², so it grows with the width.
 
+Every sizing page also asks for `/noise`. `noise.py` runs ngspice's noise analysis, which gives the
+noise of each part separately. It divides that by the gain, except for the filter, and adds it up from 10 Hz to
+the top of the design's range. For the filter, that is 100 times the cutoff, at the output. The hand calculation
+simulates each transistor alone for its own thermal and flicker noise, then combines them with the
+textbook formulas. There is no noise target yet. It would need noise columns in the tables.
+
 The app itself uses only Python's standard library. Keep it that way if you can,
 because every added package has to be bundled into the installer.
 
@@ -94,12 +100,13 @@ version back, don't push the new `VERSION` yet.
 ## Testing
 
 Run `test_sizing.py`, `test_diffpair.py`, `test_opamp.py`, `test_filter.py`,
-`test_corners.py` and `test_mismatch.py` first. All but the last two size 20 to 25 random targets and simulate every one.
+`test_corners.py`, `test_mismatch.py` and `test_noise.py` first. The first four size 20 to 25
+random targets and simulate every one.
 
 Then install the build. On the sizing page, the first design should be 9.45 um by
 0.18 um and reach both targets. On the hand page, check that the starting design gives a gain of 8.33 by hand and
 8.51 simulated. On the differential pair page, the first design should have a pair of
-1.31 um by 0.35 um, a mirror of 5.38 um by 3 um and a simulated gain of about 59.4. Nearly all copies should have an offset within 32 mV. On the op-amp page, it should have a driver of 15.0 um by
+1.31 um by 0.35 um, a mirror of 5.38 um by 3 um and a simulated gain of about 59.4. Nearly all copies should have an offset within 32 mV, and the noise should add up to about 296 uV. On the op-amp page, it should have a driver of 15.0 um by
 0.7 um, a gain of about 1180 and a phase margin of about 65 degrees. On the filter page, it should have two
 resistors of 113 kohm and a simulated error of about 3.4%. Then try the other buttons, an impossible width such as 200, and
 closing the window (`pythonw.exe` should be gone from Task Manager after a few
@@ -134,6 +141,8 @@ You can test the Windows build on Linux with Wine, with these catches:
   With less, the output first jumps up when it should fall.
 - Parallel copies (`m=`) share one random draw in the model, so `mismatch.py` passes the number of
   copies as `mult`, which makes the model use the total area.
+- The op-amp's noise is simulated with the loop open. Above about a tenth of its speed, the second stage
+  and the tail add noise that the hand calculation leaves out.
 - High-Q filters need a very fast op-amp and a large C1, so at higher cutoffs the filter page
   often says no op-amp is fast enough. That is a real limit of this circuit.
 - In SKY130's model files, `fs` has slow NMOS and fast PMOS, and `sf` the reverse. Many books

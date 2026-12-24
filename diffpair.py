@@ -208,18 +208,14 @@ def size(gain, speed, load_c, gmid, offset=math.inf):
 
 # ------------------------------------------------------------- the simulation
 
-def simulate(d, load_c):
-    """The whole circuit: bias, gain at each frequency, and a sweep of the input."""
+def circuit(d, load_c):
+    """The netlist lines for the pair, its supply and its inputs."""
     def fet(name, nodes, device, t, length):
         return (f"X{name} {nodes} {device} w={t['each']:.6g} l={length} "
                 f"m={t['copies']}")
 
     pair, mirror, tail, length = d["pair"], d["mirror"], d["tail"], d["length"]
-    inside = [("m1", NFET), ("m2", NFET), ("m3", PFET), ("m4", PFET), ("m5", NFET)]
-    wanted = " ".join(f"@m.x{name}.m{device}[{key}]" for name, device in inside
-                      for key in ("id", "gm", "gds", "vds", "vdsat"))
-    netlist = f"""* Differential pair with a current-mirror load
-{MODEL}
+    return f"""{MODEL}
 {PMODEL}
 Vdd vdd 0 {VDD}
 * Vd is the difference between the inputs, Vc is what they have in common
@@ -234,7 +230,17 @@ E2 minus common diff 0 -0.5
 {fet("m5", "tail ref 0 0", NFET, tail, TAIL_LENGTH)}
 {fet("m6", "ref ref 0 0", NFET, tail, TAIL_LENGTH)}
 Iref vdd ref {d["tail_current"]:.6g}
-CL out 0 {load_c:.6g}
+CL out 0 {load_c:.6g}"""
+
+
+def simulate(d, load_c):
+    """The whole circuit: bias, gain at each frequency, and a sweep of the input."""
+    mirror = d["mirror"]
+    inside = [("m1", NFET), ("m2", NFET), ("m3", PFET), ("m4", PFET), ("m5", NFET)]
+    wanted = " ".join(f"@m.x{name}.m{device}[{key}]" for name, device in inside
+                      for key in ("id", "gm", "gds", "vds", "vdsat"))
+    netlist = f"""* Differential pair with a current-mirror load
+{circuit(d, load_c)}
 * For the sweep only, Rhold drops to 1 ohm and holds the output still. Left open, the
 * output would hit its limits and hide how the pair shares the current.
 Vhold hold 0 {VDD - mirror["vgs"]:.4g}

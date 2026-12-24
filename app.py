@@ -28,6 +28,7 @@ import corners
 import diffpair
 import filter as lowpass
 import mismatch
+import noise
 import opamp
 import sizing
 
@@ -123,6 +124,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == f"/{TOKEN}/mismatch":
             return self.check(lambda tool, design, load, rest:
                               mismatch.check(tool, design, rest))
+        if self.path == f"/{TOKEN}/noise":
+            return self.check(lambda tool, design, load, rest:
+                              noise.check(tool, design, load))
         jobs = {f"/{TOKEN}/design": (("current", "width", "length", "load"),
                                      amplifier.check_limits, amplifier.run_design),
                 f"/{TOKEN}/size": (("gain", "bandwidth", "load"),

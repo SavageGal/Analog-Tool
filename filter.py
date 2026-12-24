@@ -107,20 +107,25 @@ def design(cutoff, q, cap, load_c, allowed):
 
 # ------------------------------------------------------------- the simulation
 
-def simulate(d, load_c):
-    """Gain at each frequency, and the response to a step."""
-    cutoff = d["cutoff"]
-    long = max(3, 3 * d["q"]) / cutoff
-    netlist = f"""* Sallen-Key low-pass filter
-{opamp.circuit(d["opamp"])}
-Vin in 0 dc {VCM} ac 1 pulse({VCM - STEP / 2} {VCM + STEP / 2} {long / 10:.6g} {long / 1000:.6g} {long / 1000:.6g} 1 2)
+def circuit(d, load_c):
+    """The netlist lines for everything but the input signal."""
+    return f"""{opamp.circuit(d["opamp"])}
 R1 in x {d["r"]:.6g}
 R2 x plus {d["r"]:.6g}
 C1 x out {d["c1"]:.6g}
 C2 plus 0 {d["c2"] - d["input_c"]:.6g}
 Vin_amp plus into 0
 Xamp into out out vdd ref opamp
-CL out 0 {load_c:.6g}
+CL out 0 {load_c:.6g}"""
+
+
+def simulate(d, load_c):
+    """Gain at each frequency, and the response to a step."""
+    cutoff = d["cutoff"]
+    long = max(3, 3 * d["q"]) / cutoff
+    netlist = f"""* Sallen-Key low-pass filter
+{circuit(d, load_c)}
+Vin in 0 dc {VCM} ac 1 pulse({VCM - STEP / 2} {VCM + STEP / 2} {long / 10:.6g} {long / 1000:.6g} {long / 1000:.6g} 1 2)
 .control
 set wr_singlescale
 op

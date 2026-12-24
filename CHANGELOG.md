@@ -1,5 +1,11 @@
 # Changes
 
+## 0.9.0
+
+- Every sized design now shows its noise: how strong it is at each frequency, what it adds up to,
+  and which parts cause it, by hand and simulated.
+- New guide on noise, with an example to work out on paper.
+
 ## 0.8.0
 
 - New check for the differential pair and the op-amp: 200 copies with random differences between
