@@ -1,20 +1,21 @@
 # Handoff
 
-Updated for version 0.1.1, 24 December 2026. Update this file with every build.
+Updated for version 0.2.0, 24 December 2026. Update this file with every build.
 
 ## Where things stand
 
 - **Goal:** an efficient Windows app for learning and doing analog circuit design,
   which anyone can download.
-- **Released:** 0.1.1, the common-source amplifier worked out by hand and simulated
-  side by side. It has been run on a real Windows PC.
-- **In progress:** step 2, the sizing calculator.
+- **Latest build:** 0.2.0 adds the sizing calculator. It was tested with Wine, not yet
+  on a real Windows PC. Version 0.1.1 was confirmed on one.
+- **Next:** step 4, starting with the differential pair. It needs a PMOS transistor
+  from SKY130 for the load, with its own table.
 
 | Step | What | State |
 |---|---|---|
 | 1 | Simulate one amplifier and compare it with the hand calculation | Done, 0.1.1 |
-| 2 | Turn a target (gain, bandwidth, load) into a transistor size | In progress |
-| 3 | Show the target against the simulated result | Planned |
+| 2 | Turn a target (gain, bandwidth, load) into a transistor size | Done, 0.2.0 |
+| 3 | Show the target against the simulated result | Done as part of step 2, 0.2.0 |
 | 4 | Add circuits: differential pair, two-stage op-amp, active filter | Planned |
 
 ## How it works
@@ -22,6 +23,12 @@ Updated for version 0.1.1, 24 December 2026. Update this file with every build.
 `app.py` starts a web server that only this computer can reach and opens `ui.html` in
 an Edge window. The page posts a design to it, `amplifier.py` writes a circuit file,
 runs ngspice and returns the numbers. The server stops when the window closes.
+
+For sizing, `sizing.py` reads `models/nfet_table.json`, which `make_table.py` made by
+simulating 170 transistor sizes with the drain at 0.9 V. For each length it finds the
+narrowest transistor that reaches both targets, then simulates the chosen one. It aims
+2% high, and drops that margin when nothing else fits. Transistors wider than 50 um
+are split into equal copies.
 
 The app itself uses only Python's standard library. Keep it that way if you can,
 because every added package has to be bundled into the installer.
@@ -36,7 +43,10 @@ because every added package has to be bundled into the installer.
 
 ## Testing
 
-Install the build and check that the starting design gives a gain of 8.33 by hand and
+Run `python test_sizing.py` first. It sizes 25 random targets and simulates each one.
+
+Then install the build. On the sizing page, the first design should be 9.45 um by
+0.18 um and reach both targets. On the hand page, check that the starting design gives a gain of 8.33 by hand and
 8.51 simulated. Then try the other buttons, an impossible width such as 200, and
 closing the window (`pythonw.exe` should be gone from Task Manager after a few
 seconds).
@@ -53,6 +63,9 @@ You can test the Windows build on Linux with Wine, with these catches:
 - **Never ship the `libomp140.x86_64.dll` that comes with ngspice.** Microsoft doesn't
   allow it to be redistributed. The build script swaps in LLVM's own build.
 - The installer isn't code-signed, so Windows shows a warning.
+- ngspice reports the current of parallel copies (`m=`) as a total. Don't multiply it.
+- The table assumes a 1.8 V supply with the output at 0.9 V. A circuit with another
+  output voltage needs a table that covers more drain voltages.
 - ngspice versions differ slightly. Version 42 gives 8.34 by hand where 47 gives 8.33.
 - The SKY130 model covers widths below 100 um and lengths of 0.15 um and up.
 - The model has no wiring or junction capacitance unless a layout is described, so

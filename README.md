@@ -1,12 +1,16 @@
 # Analog Design Tool
 
-A Windows app for learning analog circuit design. You choose a transistor's current
-and size. The app works out the amplifier with the textbook equations, simulates the
-same circuit, and shows how close the equations came.
+A Windows app for learning and doing analog circuit design. It has two tools:
 
-Version 0.1 covers one circuit, the common-source amplifier.
+- **Size it from a target.** Enter the gain, bandwidth and load you need. The app
+  finds transistor sizes that reach them, simulates the one you choose, and shows the
+  steps.
+- **Check it by hand.** Enter a transistor's current and size. The app works out the
+  amplifier with the textbook equations and shows how close they come to a simulation.
 
-![The app comparing a hand calculation with a simulation](docs/screenshot.png)
+Version 0.2 covers one circuit, the common-source amplifier.
+
+![The app sizing a transistor for a gain of 10 at 20 MHz](docs/screenshot.png)
 
 ## Install
 
@@ -24,7 +28,11 @@ To remove it, use **Settings > Apps > Installed apps**.
 You need Python 3.8 or newer and [ngspice](https://ngspice.sourceforge.io/download.html).
 
     python app.py            opens the app window
-    python amplifier.py      prints the same comparison as text (--help for options)
+    python sizing.py         sizes a transistor and prints the result as text
+    python amplifier.py      prints the hand comparison as text
+    python test_sizing.py    checks the calculator against simulations
+
+Add `--help` to `sizing.py` or `amplifier.py` for their options.
 
 `amplifier.py` also saves a plot if matplotlib is installed.
 
@@ -33,10 +41,14 @@ You need Python 3.8 or newer and [ngspice](https://ngspice.sourceforge.io/downlo
 | File | What it does |
 |---|---|
 | `amplifier.py` | The hand equations and the simulations. Start reading here. |
-| `app.py` | Opens the window and connects it to `amplifier.py` |
+| `sizing.py` | The sizing calculator, using the gm/ID method |
+| `make_table.py` | Simulates the transistor to make the table `sizing.py` reads |
+| `app.py` | Opens the window and connects it to the two tools |
 | `ui.html` | Everything you see in the window |
-| `models/` | The SKY130 transistor model |
+| `models/` | The SKY130 transistor model, and the table made from it |
 | `docs/step-1-by-hand.md` | A refresher and a design to work out on paper |
+| `docs/step-2-sizing.md` | How sizing works, with an example to work out |
+| `HANDOFF.md` | Where the project stands and how to continue it |
 | `packaging/build_windows.py` | Builds the installer |
 
 ## Build the installer

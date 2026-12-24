@@ -135,7 +135,8 @@ def hand_design(vt, k, lam, current, width, length, load_c):
 
 # ------------------------------------------------------- 3. by simulation
 
-def simulate_amplifier(rd, vgs, width, length, load_c):
+def simulate_amplifier(rd, vgs, width, length, load_c, copies=1):
+    """`copies` identical transistors in parallel make one very wide transistor."""
     device = f"@m.xm1.m{NFET}"
     netlist = f"""* Common-source amplifier
 {MODEL}
@@ -143,7 +144,7 @@ Vdd vdd 0 {VDD}
 Vin in 0 dc {vgs:.6g} ac 1 sin({vgs:.6g} 0.005 1meg)
 RD vdd out {rd:.6g}
 CL out 0 {load_c:.6g}
-XM1 out in 0 0 {NFET} w={width} l={length}
+XM1 out in 0 0 {NFET} w={width} l={length} m={copies}
 .control
 set wr_singlescale
 op
@@ -158,7 +159,7 @@ quit
 """
     bias, gain, wave = run_spice("amplifier", netlist,
                                  ["amp_bias.txt", "amp_gain.txt", "amp_wave.txt"])
-    vout, current, gm, gds = bias[0][-4:]
+    vout, current, gm, gds = bias[0][-4:]       # these are totals over all copies
     low_freq_gain = gain[0][1]
     return {"current": current, "vout": vout, "gm": gm, "ro": 1 / gds,
             "gain": low_freq_gain,

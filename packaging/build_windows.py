@@ -17,7 +17,7 @@ from pathlib import Path
 import py7zr
 import zstandard
 
-VERSION = "0.1.1"
+VERSION = "0.2.0"
 PYTHON = ("https://api.nuget.org/v3-flatcontainer/python/3.13.17/python.3.13.17.nupkg",
           "dce409744b088f94c6e37ba41f8100c384c27e029e843237364c602d30d475e5")
 NGSPICE = ("https://downloads.sourceforge.net/project/ngspice/ng-spice-rework/47/ngspice-47_64.7z",
@@ -29,8 +29,8 @@ OPENMP = ("https://conda.anaconda.org/conda-forge/win-64/llvm-openmp-23.1.7-ha52
           "1061b2e62b871b6b4849ec434ebd0f51381a399bf74ee83af57cefd4acd947a5")
 
 ROOT = Path(__file__).resolve().parent.parent
-APP_FILES = ["app.py", "amplifier.py", "ui.html", "README.md", "LICENSE",
-             "THIRD-PARTY-NOTICES.txt", "models", "docs"]
+APP_FILES = ["app.py", "amplifier.py", "sizing.py", "make_table.py", "ui.html", "README.md",
+             "LICENSE", "THIRD-PARTY-NOTICES.txt", "models", "docs"]
 # Parts of Python the app never uses
 PYTHON_SKIP = {"site-packages", "ensurepip", "idlelib", "tkinter", "turtledemo", "test",
                "lib2to3", "__pycache__"}

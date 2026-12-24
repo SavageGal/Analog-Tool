@@ -25,6 +25,13 @@ header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline;
   margin-bottom: 16px; }
 header p { margin: 0; color: var(--soft); }
 
+nav { display: flex; gap: 6px; margin: 0 0 22px; border-bottom: 1px solid var(--line); }
+nav button { padding: 8px 14px 9px; font: 600 16px var(--figure); color: var(--soft); background: none;
+  border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; cursor: pointer; }
+nav button:hover { color: var(--ink); }
+nav button:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+nav button[aria-selected=true] { color: var(--green); border-bottom-color: var(--green); }
+
 .bench { display: grid; grid-template-columns: 220px minmax(320px, 1fr) minmax(400px, 1.15fr);
   gap: 28px; align-items: start; }
 
@@ -59,13 +66,26 @@ td { text-align: right; padding: 8px 0 8px 10px; border-top: 1px solid var(--lin
 td small { font: 400 13px "Segoe UI", system-ui, sans-serif; color: var(--soft); }
 th:first-child, td:first-child { text-align: left; padding-left: 0; }
 td:first-child { font: inherit; white-space: normal; }
+.met { color: var(--green); }
+.pick tbody tr { cursor: pointer; }
+.pick tbody tr:hover { background: var(--paper); }
+.pick tbody tr.on { background: var(--paper); box-shadow: inset 4px 0 var(--green); }
+.pick td { padding: 5px 0 5px 10px; font-size: 16px; }
+.pick td:first-child { font: 600 16px var(--figure); }
+.pick label { margin: 0; cursor: pointer; white-space: nowrap; }
+.pick input { margin: 0 8px 0 10px; accent-color: var(--green); }
+.pick th:last-child, .pick td:last-child { padding-right: 10px; }
+.plain { margin-top: 12px; padding: 7px 12px; font: inherit; color: var(--green); background: none;
+  border: 1px solid var(--green); border-radius: 4px; cursor: pointer; }
+.plain:hover { background: var(--paper); }
+.plain:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
 .key { display: inline-block; width: 14px; height: 4px; margin-right: 6px; vertical-align: middle; }
 .key.hand { background: var(--hand); } .key.sim { background: var(--sim); }
 .far { color: var(--bad); }
-#verdict { min-height: 72px; margin: 14px 0 0; }
+.verdict { min-height: 72px; margin: 14px 0 0; }
 
-#problem { margin: 0 0 16px; padding: 10px 14px; border-left: 4px solid var(--bad); background: #fbeceb; }
-#problem pre { white-space: pre-wrap; max-height: 160px; overflow: auto; font-size: 12px; }
+.problem { margin: 0 0 16px; padding: 10px 14px; border-left: 4px solid var(--bad); background: #fbeceb; }
+.problem pre { white-space: pre-wrap; max-height: 160px; overflow: auto; font-size: 12px; }
 .stale { opacity: .45; }
 
 .plots { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 36px; }
@@ -103,12 +123,67 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
 <main>
   <header>
     <h1>Common-source amplifier</h1>
-    <p>Change a value to redo the hand calculation and the simulation.</p>
+    <p>One transistor, one resistor, 1.8 V supply.</p>
   </header>
-  <div id="problem" role="alert" hidden></div>
+  <nav role="tablist" aria-label="Tools">
+    <button type="button" role="tab" id="tab-size" aria-controls="view-size" aria-selected="true">Size it from a target</button>
+    <button type="button" role="tab" id="tab-hand" aria-controls="view-hand" aria-selected="false" tabindex="-1">Check it by hand</button>
+  </nav>
+
+  <div id="view-size" role="tabpanel" aria-labelledby="tab-size">
+  <div class="problem" role="alert" hidden></div>
+  <div class="bench">
+    <form autocomplete="off">
+      <label>Gain, at least
+        <span class="field"><input id="t-gain" inputmode="decimal" value="10"><span>×</span></span></label>
+      <label>Bandwidth, at least
+        <span class="field"><input id="t-bandwidth" inputmode="decimal" value="20"><span>MHz</span></span></label>
+      <label>Load capacitor
+        <span class="field"><input id="t-load" inputmode="decimal" value="1"><span>pF</span></span></label>
+      <div class="try">
+        <h2>Try these</h2>
+        <button type="button" data-set="10,20,1">Middle of the road</button>
+        <button type="button" data-set="20,1,1">High gain</button>
+        <button type="button" data-set="4,500,1">High speed</button>
+        <button type="button" data-set="15,500,1">High gain and high speed</button>
+      </div>
+    </form>
+    <div class="schematic live" data-prefix="z"></div>
+    <section class="results live">
+      <h2>Does it reach the target?</h2>
+      <table>
+        <thead><tr><th scope="col">Result</th><th scope="col">Target</th>
+          <th scope="col"><i class="key sim"></i>Simulated</th><th scope="col"></th></tr></thead>
+        <tbody id="z-rows"></tbody>
+      </table>
+      <p class="verdict" id="z-verdict" aria-live="polite"></p>
+      <button type="button" class="plain" id="to-hand">Check this size by hand</button>
+    </section>
+  </div>
+  <div class="plots live">
+    <section><h2>Every length that works</h2>
+      <p class="legend">Smallest transistor first. Choose a row to use it instead.</p>
+      <table class="pick"><thead><tr><th scope="col">Length</th><th scope="col">Total width</th>
+        <th scope="col">Gate area</th><th scope="col">Current</th><th scope="col">g<sub>m</sub>/I<sub>D</sub></th></tr></thead>
+        <tbody id="z-lengths"></tbody></table></section>
+    <section class="plot"><h2>Efficiency against current density</h2>
+      <p class="legend"><span><i class="key sim"></i><span id="z-this"></span></span><span><i class="key" style="background:#b9c2bc"></i>Other lengths</span></p>
+      <div id="gmid-plot"></div><p class="readout" id="gmid-read"></p></section>
+  </div>
+  <section class="working live">
+    <h2>How the size was found</h2>
+    <p>The key number is g<sub>m</sub>/I<sub>D</sub>, the transconductance you get for each amp you spend.
+      It depends on how hard the transistor is driven, not on how wide it is. So the app looks it up in a
+      table of simulated transistors, then scales the width to fit.</p>
+    <ol id="z-steps"></ol>
+  </section>
+  </div>
+
+  <div id="view-hand" role="tabpanel" aria-labelledby="tab-hand" hidden>
+  <div class="problem" role="alert" hidden></div>
 
   <div class="bench">
-    <form id="inputs" autocomplete="off">
+    <form autocomplete="off">
       <label>Drain current
         <span class="field"><input id="current" inputmode="decimal" value="100"><span>µA</span></span></label>
       <label>Transistor width
@@ -126,27 +201,7 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
       </div>
     </form>
 
-    <div class="schematic live">
-      <svg viewBox="0 0 400 440" role="img" aria-label="Amplifier circuit with the hand-calculated values">
-        <g class="wire">
-          <path d="M160 50H240M200 50V90M200 90l10 6-20 12 20 12-20 12 20 12-20 12 10 6V210"/>
-          <path d="M200 210H300V260M200 210V262H172M172 252V318M160 258V312M160 285H90M172 308H200V370"/>
-          <path d="M282 260H318M282 270H318M300 270V370M180 370H220M188 377H212M195 384H205M280 370H320M288 377H312M295 384H305"/>
-          <path d="M300 210H330"/>
-          <path d="M184 303l12 5-12 5"/>
-        </g>
-        <g fill="#18241d"><circle cx="200" cy="210" r="4"/><circle cx="300" cy="210" r="4"/></g>
-        <g fill="#e9f1e4" stroke="#18241d" stroke-width="2.2"><circle cx="86" cy="285" r="5"/><circle cx="335" cy="210" r="5"/></g>
-        <text x="200" y="38" text-anchor="middle">Supply <tspan class="value">1.8 V</tspan></text>
-        <text x="224" y="122">Resistor RD</text><text x="224" y="144" class="value" id="s-rd"></text>
-        <text x="180" y="122" text-anchor="end">Current</text><text x="180" y="144" text-anchor="end" class="value" id="s-id"></text>
-        <text x="345" y="186" text-anchor="middle">Output</text><text x="345" y="240" text-anchor="middle" class="value" id="s-out"></text>
-        <text x="86" y="244" text-anchor="middle">Input bias</text><text x="86" y="266" text-anchor="middle" class="value" id="s-vgs"></text>
-        <text x="150" y="338" text-anchor="end">Width / length</text><text x="150" y="360" text-anchor="end" class="value" id="s-wl"></text>
-        <text x="312" y="300">Load</text><text x="312" y="322" class="value" id="s-cl"></text>
-        <text x="200" y="420" text-anchor="middle">Values here are from the hand calculation</text>
-      </svg>
-    </div>
+    <div class="schematic live" data-prefix="s"></div>
 
     <section class="results live">
       <h2>How close was the hand calculation?</h2>
@@ -155,7 +210,7 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
           <th scope="col"><i class="key sim"></i>Simulated</th><th scope="col">Hand is off by</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
-      <p id="verdict" aria-live="polite"></p>
+      <p class="verdict" id="verdict" aria-live="polite"></p>
     </section>
   </div>
 
@@ -176,16 +231,48 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
     <ol id="steps"></ol>
   </section>
 
-  <footer>The transistor is the 1.8 V NMOS from SKY130, a free 130 nm chip process. Its threshold
-    voltage V<sub>t</sub>, strength k′ and slope λ are measured by simulating it alone, at gate voltages of
-    0.75 to 0.90 V. Simulations run on your computer with ngspice. This is a learning
+  </div>
+
+  <footer>The transistor is the 1.8 V NMOS from SKY130, a free 130 nm chip process. For the hand
+    calculation, its threshold voltage V<sub>t</sub>, strength k′ and slope λ are measured by simulating it
+    alone, at gate voltages of 0.75 to 0.90 V. Wiring capacitance isn't included. Simulations run on your computer with ngspice. This is a learning
     tool, so check designs with full process data before building anything.</footer>
 </main>
 
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-const FIELDS = ["current", "width", "length", "load"];
+const NOTES = { z: "Sized from your target", s: "Values here are from the hand calculation" };
+document.querySelectorAll("[data-prefix]").forEach(box => {
+  const p = box.dataset.prefix, note = NOTES[p];
+  box.innerHTML = `<svg viewBox="0 0 400 440" role="img" aria-label="Amplifier circuit. ${note}">
+        <g class="wire">
+          <path d="M160 50H240M200 50V90M200 90l10 6-20 12 20 12-20 12 20 12-20 12 10 6V210"/>
+          <path d="M200 210H300V260M200 210V262H172M172 252V318M160 258V312M160 285H90M172 308H200V370"/>
+          <path d="M282 260H318M282 270H318M300 270V370M180 370H220M188 377H212M195 384H205M280 370H320M288 377H312M295 384H305"/>
+          <path d="M300 210H330"/>
+          <path d="M184 303l12 5-12 5"/>
+        </g>
+        <g fill="#18241d"><circle cx="200" cy="210" r="4"/><circle cx="300" cy="210" r="4"/></g>
+        <g fill="#e9f1e4" stroke="#18241d" stroke-width="2.2"><circle cx="86" cy="285" r="5"/><circle cx="335" cy="210" r="5"/></g>
+        <text x="200" y="38" text-anchor="middle">Supply <tspan class="value">1.8 V</tspan></text>
+        <text x="224" y="122">Resistor RD</text><text x="224" y="144" class="value" id="${p}-rd"></text>
+        <text x="180" y="122" text-anchor="end">Current</text><text x="180" y="144" text-anchor="end" class="value" id="${p}-id"></text>
+        <text x="345" y="186" text-anchor="middle">Output</text><text x="345" y="240" text-anchor="middle" class="value" id="${p}-out"></text>
+        <text x="86" y="244" text-anchor="middle">Input bias</text><text x="86" y="266" text-anchor="middle" class="value" id="${p}-vgs"></text>
+        <text x="150" y="338" text-anchor="end">Width / length</text><text x="150" y="360" text-anchor="end" class="value" id="${p}-wl"></text>
+        <text x="312" y="300">Load</text><text x="312" y="322" class="value" id="${p}-cl"></text>
+        <text x="200" y="420" text-anchor="middle">${note}</text>
+      </svg>`;
+});
+function label(p, v) {
+  $(p + "-rd").textContent = unit(v.rd, "Ω");
+  $(p + "-id").textContent = unit(v.current, "A");
+  $(p + "-out").textContent = digits(v.vout) + " V";
+  $(p + "-vgs").textContent = digits(v.vgs) + " V";
+  $(p + "-wl").textContent = v.size;
+  $(p + "-cl").textContent = unit(v.load * 1e-12, "F");
+}
 
 /* ---------- numbers ---------- */
 function digits(x, n = 3) {
@@ -211,12 +298,7 @@ const ROWS = [["Drain current", "current", x => unit(x, "A")],
 
 function show(d, asked) {
   const h = d.hand, s = d.sim;
-  $("s-rd").textContent = unit(h.rd, "Ω");
-  $("s-id").textContent = unit(h.current, "A");
-  $("s-out").textContent = digits(h.vout) + " V";
-  $("s-vgs").textContent = digits(h.vgs) + " V";
-  $("s-wl").textContent = `${asked.width} / ${asked.length} µm`;
-  $("s-cl").textContent = unit(asked.load * 1e-12, "F");
+  label("s", { ...h, load: asked.load, size: `${asked.width} / ${asked.length} µm` });
 
   $("rows").innerHTML = ROWS.map(([name, key, f]) => {
     const off = s[key] === null ? null : (h[key] / s[key] - 1) * 100;
@@ -262,6 +344,62 @@ function steps(d, asked) {
     `<li><div><strong>${t}</strong><br>${why}</div><div class="sum">${sum}</div></li>`).join("");
 }
 
+/* ---------- the sizing answer ---------- */
+let sized;
+function showSize(d, asked) {
+  if (!d.designs.length) {
+    const most = d.best_gain < 1 ? "less than 1" : `about ${digits(d.best_gain)}×`;
+    return `One transistor and a resistor can't do that. With this bandwidth and load, the most gain it can give is ${most}. Lower the gain, the bandwidth or the load.`;
+  }
+  const c = sized = d.chosen, s = d.sim;
+  label("z", { ...c, load: asked.load, size: (c.copies > 1 ? `${c.copies} × ` : "") + `${digits(c.each)} / ${c.length} µm` });
+  const row = (name, want, got, f) => {
+    const short = got === null ? null : (1 - got / want) * 100;       // under 1% short is rounding
+    const say = short === null ? "–" : short > 1 ? `${digits(short, 2)}% short` : "Reached";
+    return `<tr><td>${name}</td><td>${f(want)}</td><td>${f(got)}</td><td class="${say === "Reached" ? "met" : "far"}">${say}</td></tr>`;
+  };
+  $("z-rows").innerHTML = row("Voltage gain", asked.gain, s.gain, x => digits(x) + "×") +
+    row("Bandwidth", asked.bandwidth * 1e6, s.bandwidth, x => unit(x, "Hz")) +
+    `<tr><td>Current</td><td></td><td>${unit(s.current, "A")}</td><td></td></tr>` +
+    `<tr><td>Power</td><td></td><td>${unit(s.current * 1.8, "W")}</td><td></td></tr>`;
+  $("z-verdict").textContent = sizeVerdict(c, s, asked);
+  $("to-hand").hidden = c.width >= 100;
+
+  $("z-lengths").innerHTML = d.designs.map(q => `<tr class="${q.length === c.length ? "on" : ""}">
+    <td><label><input type="radio" name="length" value="${q.length}" ${q.length === c.length ? "checked" : ""}>${q.length} µm</label></td>
+    <td>${digits(q.width)} µm</td><td>${digits(q.area)} µm²</td><td>${unit(q.current, "A")}</td><td>${digits(q.gmid)}</td></tr>`).join("");
+  $("z-this").textContent = `This design, ${c.length} µm long`;
+  sizeSteps(c, asked);
+  gmidPlot(d);
+}
+
+function sizeVerdict(c, s, asked) {
+  if (c.width <= 0.42 && s.bandwidth > asked.bandwidth * 1.5e6)
+    return "This is the narrowest transistor allowed, so it is faster than you asked for. A bigger load or more bandwidth would cost nothing extra.";
+  if (c.width > 200) return `This needs a very wide transistor, ${digits(c.width)} µm in total. You are close to the most gain this circuit can give, so a little less gain would shrink it a lot.`;
+  if (c.cdd > 0.3 * asked.load * 1e-12) return "At this speed the transistor's own capacitance is a large part of the load. Asking for more speed will soon cost much more current.";
+  if (c.gmid > 18) return "This design runs in weak inversion: very efficient, but wide for its current. The square-law equations don't work here, which is why the app uses a table.";
+  if (c.gmid < 8) return "This design runs in strong inversion: small and fast, but it spends a lot of current for its gain.";
+  return "This design runs in moderate inversion, a good balance between small size and low current.";
+}
+
+function sizeSteps(c, asked) {
+  const rout = 1 / (1 / c.rd + 1 / c.ro), I = unit(c.current, "A"), gdsid = 1 / (c.ro * c.current);
+  const list = [
+    ["Gain decides g<sub>m</sub>/I<sub>D</sub>", "The resistor drops 0.9 V, half the supply. So the gain depends only on g<sub>m</sub>/I<sub>D</sub> and on the current lost through the transistor's own resistance, g<sub>ds</sub>/I<sub>D</sub>. Both are read from the table.",
+      `A = (g<sub>m</sub>/I<sub>D</sub>) × 0.9 V / (1 + (g<sub>ds</sub>/I<sub>D</sub>) × 0.9 V)<br>= ${digits(c.gmid)} × 0.9 / (1 + ${digits(gdsid)} × 0.9) = <b>${digits(c.gain)}×</b>`],
+    ["Bandwidth decides the resistance", "The output has to charge the load, plus the transistor's own capacitance, fast enough.",
+      `R<sub>out</sub> = 1 / (2π × ${unit(c.bandwidth, "Hz")} × (${unit(asked.load * 1e-12, "F")} + ${unit(c.cdd, "F")})) = <b>${unit(rout, "Ω")}</b>`],
+    ["The resistance decides the current", "R<sub>out</sub> is R<sub>D</sub> in parallel with the transistor's own resistance. Ohm's law then gives the current.",
+      `R<sub>D</sub> = ${unit(c.rd, "Ω")}, so I<sub>D</sub> = 0.9 V / ${unit(c.rd, "Ω")} = <b>${I}</b>`],
+    ["Current and g<sub>m</sub>/I<sub>D</sub> decide the width", "At this g<sub>m</sub>/I<sub>D</sub>, the table says how much current each micrometre of width carries.",
+      `W = ${I} / ${unit(c.density, "A")} per µm = <b>${digits(c.width)} µm</b>` + (c.copies > 1 ? `<br>split into ${c.copies} equal transistors side by side` : "")],
+    ["Read off the gate voltage", "The table also says which gate voltage gives that current.",
+      `V<sub>GS</sub> = <b>${digits(c.vgs)} V</b>`]];
+  $("z-steps").innerHTML = list.map(([t, why, sum]) =>
+    `<li><div><strong>${t}</strong><br>${why}</div><div class="sum">${sum}</div></li>`).join("");
+}
+
 /* ---------- plots ---------- */
 const W = 560, H = 290, L = 52, R = 24, T = 10, B = 40;
 const X = t => L + t * (W - L - R), Y = t => H - B - t * (H - T - B);
@@ -270,12 +408,12 @@ const path = (pts, color, dash = "") => `<path stroke="${color}" stroke-dasharra
 
 function frame(xt, yt, xlabel, ylabel, body) {
   return `<svg viewBox="0 0 ${W} ${H}" tabindex="0" role="img" aria-label="${ylabel} against ${xlabel}">
-    <clipPath id="c-${ylabel[0]}"><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}"/></clipPath>` +
+    <clipPath id="c-${xlabel[0]}${ylabel[0]}"><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}"/></clipPath>` +
     xt.map(([t, s]) => `<line class="grid" x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${H - B}"/><text x="${X(t)}" y="${H - B + 16}" text-anchor="middle">${s}</text>`).join("") +
     yt.map(([t, s, z]) => `<line class="${z ? "zero" : "grid"}" x1="${L}" x2="${W - R}" y1="${Y(t)}" y2="${Y(t)}"/><text x="${L - 7}" y="${Y(t) + 4}" text-anchor="end">${s}</text>`).join("") +
     `<text x="${X(.5)}" y="${H - 5}" text-anchor="middle">${xlabel}</text>
     <text transform="translate(12 ${Y(.5)}) rotate(-90)" text-anchor="middle">${ylabel}</text>
-    <g clip-path="url(#c-${ylabel[0]})">${body}</g>
+    <g clip-path="url(#c-${xlabel[0]}${ylabel[0]})">${body}</g>
     <line class="cursor" y1="${T}" y2="${H - B}" stroke="${INK}" stroke-dasharray="3 3" visibility="hidden"/></svg>`;
 }
 
@@ -307,6 +445,24 @@ function gainPlot(d) {
     "Point at the plot to read values.");
 }
 
+function gmidPlot(d) {
+  const c = d.chosen, lo = -3, hi = 3;                    // 1 nA to 1 mA per um
+  const x = v => X((Math.log10(v * 1e6) - lo) / (hi - lo)), y = v => Y(v / 30);
+  const seen = d.curves.map(q => ({ ...q, points: q.points.filter(p => p[0] * 1e6 >= 1e-3) }));
+  const mine = seen.find(q => q.length === c.length).points;
+  const line = (q, color) => path(q.map(p => [x(p[0]), y(p[1])]), color);
+  const px = x(c.density), py = y(c.gmid);
+  const names = ["1 nA", "10 nA", "100 nA", "1 µA", "10 µA", "100 µA", "1 mA"];
+  $("gmid-plot").innerHTML = frame(names.map((n, i) => [i / 6, n]), [0, 5, 10, 15, 20, 25, 30].map(n => [n / 30, String(n)]),
+    "Current for each µm of width", "gm/ID, per volt",
+    seen.filter(q => q.length !== c.length).map(q => line(q.points, "#b9c2bc")).join("") + line(mine, SIM) +
+    `<text x="${X(.03)}" y="${Y(.1)}">Efficient but wide</text><text x="${X(.97)}" y="${Y(.93)}" text-anchor="end">Small and fast but power-hungry</text>
+     <circle cx="${px}" cy="${py}" r="6" fill="${SIM}" stroke="#fff" stroke-width="2"/>`);
+  hover($("gmid-plot"), $("gmid-read"), mine.length, i => x(mine[i][0]),
+    i => `${unit(mine[i][0], "A")} per µm: gm/ID is ${digits(mine[i][1])} per volt`,
+    `The dot is this design: ${unit(c.density, "A")} per µm, gm/ID of ${digits(c.gmid)} per volt.`);
+}
+
 function wavePlot(d) {
   const t = d.wave.map(r => r[0] * 1e6), end = t.at(-1);
   const vin = d.wave.map(r => (r[1] - d.wave[0][1]) * 1e3), vout = d.wave.map(r => (r[2] - d.wave[0][2]) * 1e3);
@@ -322,47 +478,82 @@ function wavePlot(d) {
 }
 
 /* ---------- asking for a simulation ---------- */
-let latest = 0, timer;
-const live = on => document.querySelectorAll(".live").forEach(e => e.classList.toggle("stale", !on));
+function page(id, address, fields, draw) {
+  const view = $(id), box = view.querySelector(".problem");
+  let latest = 0, timer, extra = {};
+  const live = on => view.querySelectorAll(".live").forEach(e => e.classList.toggle("stale", !on));
 
-function problem(text, details) {
-  const box = $("problem");
-  box.hidden = !text;
-  box.textContent = text || "";
-  if (details) {
-    const more = document.createElement("details"), pre = document.createElement("pre");
-    more.innerHTML = "<summary>Details</summary>"; pre.textContent = details;
-    more.append(pre); box.append(more);
+  function problem(text, details) {
+    box.hidden = !text;
+    box.textContent = text || "";
+    if (details) {
+      const more = document.createElement("details"), pre = document.createElement("pre");
+      more.innerHTML = "<summary>Details</summary>"; pre.textContent = details;
+      more.append(pre); box.append(more);
+    }
   }
+  async function run() {
+    clearTimeout(timer);
+    const mine = ++latest, asked = {};
+    live(false);
+    for (const [name, input] of Object.entries(fields)) {
+      const text = $(input).value.trim().replace(",", ".");
+      asked[name] = text === "" ? NaN : Number(text);
+      if (!isFinite(asked[name])) return problem("Every value must be a number greater than zero.");
+    }
+    view.querySelectorAll("[data-set]").forEach(b =>
+      b.setAttribute("aria-pressed", b.dataset.set === Object.values(asked).join()));
+    let d;
+    try {
+      d = await (await fetch(address, { method: "POST", body: JSON.stringify({ ...asked, ...extra }) })).json();
+    } catch { d = { error: "The app has stopped. Close this window and open it again." }; }
+    if (mine !== latest) return;               // a newer request is on its way
+    if (d.error) return problem(d.error, d.details);
+    const trouble = draw(d, asked);
+    problem(trouble); live(!trouble);
+  }
+  function set(values) {
+    Object.values(fields).forEach((input, i) => { $(input).value = values[i]; });
+    extra = {}; run();
+  }
+  const form = view.querySelector("form");
+  form.addEventListener("input", () => { extra = {}; clearTimeout(timer); timer = setTimeout(run, 350); });
+  form.addEventListener("submit", e => { e.preventDefault(); run(); });
+  view.querySelectorAll("[data-set]").forEach(b => b.addEventListener("click", () => set(b.dataset.set.split(","))));
+  return { run, set, also(more) { extra = more; run(); } };
 }
 
-async function run() {
-  const mine = ++latest, asked = {};
-  for (const id of FIELDS) {
-    const text = $(id).value.trim().replace(",", ".");
-    asked[id] = text === "" ? NaN : Number(text);
-    if (!isFinite(asked[id])) { live(false); return problem("Every value must be a number greater than zero."); }
-  }
-  document.querySelectorAll("[data-set]").forEach(b =>
-    b.setAttribute("aria-pressed", b.dataset.set === FIELDS.map(id => asked[id]).join()));
-  live(false);
-  let d;
-  try {
-    d = await (await fetch("design", { method: "POST", body: JSON.stringify(asked) })).json();
-  } catch { d = { error: "The app has stopped. Close this window and open it again." }; }
-  if (mine !== latest) return;                 // a newer request is on its way
-  if (d.error) return problem(d.error, d.details);
-  problem(""); show(d, asked); live(true);
-}
+const sizing = page("view-size", "size", { gain: "t-gain", bandwidth: "t-bandwidth", load: "t-load" }, showSize);
+const byHand = page("view-hand", "design", { current: "current", width: "width", length: "length", load: "load" }, show);
 
-$("inputs").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(run, 350); });
-$("inputs").addEventListener("submit", e => { e.preventDefault(); clearTimeout(timer); run(); });
-document.querySelectorAll("[data-set]").forEach(b => b.addEventListener("click", () => {
-  b.dataset.set.split(",").forEach((v, i) => { $(FIELDS[i]).value = v; });
-  clearTimeout(timer); run();
-}));
+$("z-lengths").addEventListener("change", e => sizing.also({ length: Number(e.target.value) }));
+$("z-lengths").addEventListener("click", e => {
+  const input = e.target.closest("tr").querySelector("input");
+  if (!e.target.closest("label") && !input.checked) { input.checked = true; sizing.also({ length: Number(input.value) }); }
+});
+
+let handSeen = false;
+function open(name) {
+  for (const n of ["size", "hand"]) {
+    $("view-" + n).hidden = n !== name;
+    $("tab-" + n).setAttribute("aria-selected", n === name);
+    $("tab-" + n).tabIndex = n === name ? 0 : -1;
+  }
+  if (name === "hand" && !handSeen) byHand.run();
+  handSeen ||= name === "hand";
+}
+for (const n of ["size", "hand"]) {
+  $("tab-" + n).addEventListener("click", () => open(n));
+  $("tab-" + n).addEventListener("keydown", e => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") { const o = n === "size" ? "hand" : "size"; open(o); $("tab-" + o).focus(); }
+  });
+}
+$("to-hand").addEventListener("click", () => {
+  handSeen = true; open("hand"); scrollTo(0, 0);
+  byHand.set([+(sized.current * 1e6).toPrecision(4), +sized.width.toFixed(2), sized.length, $("t-load").value]);
+});
 new EventSource("alive");                      // tells the app this window is open
-run();
+sizing.run();
 </script>
 </body>
 </html>

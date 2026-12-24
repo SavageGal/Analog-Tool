@@ -2,7 +2,7 @@
 
 Double-clicking the app runs this file. It starts a small web server that only
 this computer can reach, shows ui.html in its own window, and runs the
-simulations in amplifier.py when the window asks for them. It stops by itself
+simulations in amplifier.py and sizing.py when the window asks for them. It stops by itself
 when the window is closed.
 
 For development:  python app.py --no-window   (prints the address to open)
@@ -23,6 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import amplifier
+import sizing
 
 HERE = Path(__file__).resolve().parent
 TOKEN = secrets.token_urlsafe(16)       # keeps other web pages out of our server
@@ -90,20 +91,28 @@ class Handler(BaseHTTPRequestHandler):
             Windows.change(-1)
 
     def do_POST(self):
-        if self.path != f"/{TOKEN}/design":
+        jobs = {f"/{TOKEN}/design": (("current", "width", "length", "load"),
+                                     amplifier.check_limits, amplifier.run_design),
+                f"/{TOKEN}/size": (("gain", "bandwidth", "load"),
+                                   sizing.check_targets, sizing.run_sizing)}
+        if self.path not in jobs:
             return self.send(404, b"{}")
+        names, check, run = jobs[self.path]
         try:
             size = min(int(self.headers.get("Content-Length", 0)), 10_000)
             asked = json.loads(self.rfile.read(size))
-            design = [float(asked[k]) for k in ("current", "width", "length", "load")]
+            values = [float(asked[name]) for name in names]
+            # The sizing page can also ask for one particular length
+            extra = ({"length": float(asked["length"])}
+                     if run is sizing.run_sizing and "length" in asked else {})
         except (ValueError, KeyError, TypeError):
             return self.reply({"error": "Every value must be a number."})
-        problem = amplifier.check_limits(*design)
+        problem = check(*values)
         if problem:
             return self.reply({"error": problem})
         try:
             with one_at_a_time:
-                result = amplifier.run_design(*design)
+                result = run(*values, **extra)
         except amplifier.SpiceError as error:
             return self.reply({"error": "The simulator could not run this design.",
                                "details": str(error)})
