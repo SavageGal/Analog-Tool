@@ -63,7 +63,10 @@ Add `--help` to any of the calculators for its options.
 | `docs/step-4a-differential-pair.md` | How the differential pair works, with an example |
 | `docs/step-4b-op-amp.md` | How the op-amp works, with an example |
 | `HANDOFF.md` | Where the project stands and how to continue it |
+| `CHANGELOG.md` | What changed in each version |
 | `packaging/build_windows.py` | Builds the installer |
+| `packaging/test_installed.ps1` | Installs the app on Windows and tests it |
+| `.github/workflows/release.yml` | Has GitHub build, test and publish each new version |
 
 ## Build the installer
 

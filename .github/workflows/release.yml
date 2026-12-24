@@ -1,0 +1,90 @@
+# Publishes the installer when main has a version that hasn't been released yet.
+# The version is VERSION in packaging/build_windows.py.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      new: ${{ steps.version.outputs.new }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Is this version new?
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^VERSION = "\([0-9.]*\)"$/\1/p' packaging/build_windows.py)
+          test -n "$version"
+          # List the releases, so a failed request stops the run instead of looking new
+          tags=$(gh release list --limit 1000 --json tagName --jq '.[].tagName')
+          if grep -qxF "v$version" <<< "$tags"; then new=false; else new=true; fi
+          echo "Version $version, new: $new"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+      - name: Build the installer
+        if: steps.version.outputs.new == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq nsis
+          pip install --user --break-system-packages py7zr zstandard
+          python3 packaging/build_windows.py
+      - uses: actions/upload-artifact@v7
+        if: steps.version.outputs.new == 'true'
+        with:
+          name: installer
+          path: dist/Analog-Design-Tool-Setup.exe
+          if-no-files-found: error
+
+  test:
+    needs: build
+    if: needs.build.outputs.new == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: installer
+          path: dist
+      - name: Install the app and test it
+        shell: pwsh
+        run: ./packaging/test_installed.ps1 dist/Analog-Design-Tool-Setup.exe
+
+  publish:
+    needs: [build, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: installer
+          path: dist
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          awk -v v="## $VERSION" '$0 == v {on = 1; next} /^## / {on = 0} on' CHANGELOG.md > notes.md
+          cat >> notes.md <<'NOTES'
+
+          Download `Analog-Design-Tool-Setup.exe` below and run it. It needs 64-bit Windows 10 or 11.
+          The installer isn't code-signed, so Windows may say "Windows protected your PC". If you
+          trust it, choose **More info**, then **Run anyway**.
+          NOTES
+          gh release create "v$VERSION" dist/Analog-Design-Tool-Setup.exe \
+            --target "$GITHUB_SHA" --title "Version $VERSION" --notes-file notes.md

@@ -6,8 +6,8 @@ Updated for version 0.4.0, 24 December 2026. Update this file with every build.
 
 - **Goal:** an efficient Windows app for learning and doing analog circuit design,
   which anyone can download.
-- **Latest build:** 0.4.0 adds the two-stage op-amp. It was tested with Wine, not yet
-  on a real Windows PC. Version 0.2.0 is published on GitHub.
+- **Latest build:** 0.4.0 adds the two-stage op-amp. It is the first version that GitHub
+  tests on real Windows and publishes by itself.
 - **Next:** the active filter, which can use the op-amp as its amplifier.
 
 | Step | What | State |
@@ -48,11 +48,17 @@ because every added package has to be bundled into the installer.
 
 ## Making a build
 
-1. Change `VERSION` in `packaging/build_windows.py`.
+1. Change `VERSION` in `packaging/build_windows.py`, and add the version to
+   `CHANGELOG.md`. That text becomes the release notes.
 2. Run `python packaging/build_windows.py`. The installer appears in `dist/`.
 3. Test it (below).
-4. Update this file and the README, then commit and push.
-5. Create a GitHub release tagged `v<version>` and attach the installer.
+4. Update this file and the README, then commit and push to `main`.
+
+GitHub does the rest (`.github/workflows/release.yml`). When `main` has a version that
+hasn't been released, it builds the installer, then installs and tests it on a real
+Windows machine. If everything passes, it publishes the release. **So pushing a new
+version makes it public.** Results are on the repository's Actions page. To hold a
+version back, don't push the new `VERSION` yet.
 
 ## Testing
 

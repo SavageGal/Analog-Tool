@@ -1,0 +1,18 @@
+# Changes
+
+## 0.4.0
+
+- New page: size a two-stage op-amp from its gain, speed, load and phase margin.
+- It shows the gain, the phase and the response to a step.
+
+## 0.3.0
+
+- New page: size a differential pair.
+
+## 0.2.0
+
+- New page: size an amplifier from a target, instead of checking a size you already have.
+
+## 0.1.1
+
+- First version: check a one-transistor amplifier by hand and by simulation.
