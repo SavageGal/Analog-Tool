@@ -121,7 +121,7 @@ def save(name, tool, asked, replace=False):
     path = folder() / f"{file_name(name)}.json"
     keep = {key: asked[key] for key, _, _ in TARGETS[tool]}
     text = json.dumps({"app": "Analog Design Tool", "tool": tool, "targets": keep,
-                       **{key: asked[key] for key in ("offset", "length", "everywhere")
+                       **{key: asked[key] for key in ("offset", "noise", "length", "everywhere")
                           if asked.get(key) and key not in keep},
                        "saved": time.strftime("%Y-%m-%d %H:%M")}, indent=2)
     return path if write(path, text.encode(), replace) else None
@@ -134,7 +134,7 @@ def saved():
         try:
             d = json.loads(path.read_text(encoding="utf-8"))
             targets = {key: number(d["targets"][key]) for key, _, _ in TARGETS[d["tool"]]}
-            more = {key: number(d[key]) for key in ("offset", "length") if key in d}
+            more = {key: number(d[key]) for key in ("offset", "noise", "length") if key in d}
             found.append((path.stat().st_mtime, {
                 "name": path.stem, "tool": d["tool"], "title": TITLES[d["tool"]],
                 "targets": targets, **more, "everywhere": d.get("everywhere") is True,
@@ -497,6 +497,8 @@ def report(name, tool, asked, d, sim, checks, changed=False):
               if key != "upper" or CHOICES["kind"][int(asked["kind"])] == "Band-pass"]
     if asked.get("offset"):
         wanted.append(("Largest offset", f"{asked['offset']:g} mV"))
+    if asked.get("noise"):
+        wanted.append(("Most noise", f"{asked['noise']:g} µV"))
     if asked.get("everywhere"):
         wanted.append(("Reach the targets everywhere", "Yes"))
     others = more_results(tool, checks)

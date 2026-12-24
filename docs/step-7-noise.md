@@ -66,6 +66,48 @@ capacitor also upsets the balance that cancels the tail's noise.
 The filter shows the same thing above its cutoff. The resistors' noise is filtered, but the
 op-amp's own noise is not. It gets through until the op-amp itself runs out of speed.
 
+## Asking for less noise
+
+Every page that shows noise also has a **Most noise** field. Enter a limit in µV, and the app looks for a design whose noise,
+added up from 10 Hz to the top of its range, stays within it. It has two ways to get there.
+
+**Less flicker noise: more area.** Longer transistors with the same current have more area. This often costs very little. The
+first op-amp design adds 367 µV. With a limit of 200 µV, the app picks a pair of 2 µm instead of 0.7 µm, and the
+current goes up by only 16%.
+
+**Less thermal noise: a larger capacitor.** This one surprises many people. Twice the gm gives half the thermal noise (as squares), but
+with the same capacitor it also doubles the speed, so you add up the noise over twice the range. The two cancel. What remains is
+
+    noise² ≈ F × kT / C
+
+Here kT is 4.14 × 10⁻²¹ J at 27 °C, and C is the capacitor that sets the speed. F depends on the circuit. It is 1 for a resistor and a
+capacitor, and between 3 and 4.2 for this op-amp. So half the noise takes four times the capacitor, and four times the current to
+drive it at the same speed.
+
+In an op-amp the app can choose that capacitor itself. In an amplifier, a differential pair or a cascode op-amp it is the load,
+which is your choice. If the limit is too low for your load, the app says which load would do. In a filter, the app
+raises the smallest capacitor if the resistors are too noisy, and gives the op-amp a limit of its own.
+
+### Try it on paper
+
+You want at most 100 µV from the op-amp, at the same 10 MHz.
+
+1. Say thermal noise may take 90 µV of that. How much is left for flicker noise?
+2. With F = 4.2, how large must the capacitor be?
+3. The first design has a capacitor of 0.27 pF. How much more current would you expect in the first stage?
+
+<details>
+<summary>Answers</summary>
+
+1. √(100² − 90²) = 44 µV. They add as squares, so there is more left than it seems.
+2. 4.2 × 4.14 × 10⁻²¹ / (90 µV)² = 2.1 pF. The app picks 2.14 pF.
+3. About 8 times. The second stage needs hardly more, because the load hasn't changed, so the whole
+   op-amp goes from 18.9 to 55.6 µA, about 3 times.
+
+</details>
+
+The limit applies to typical transistors at 27 °C. Thermal noise grows with temperature, so a hot chip is noisier.
+
 ## Things to try in the app
 
 1. On the differential pair page, compare **Starting design** with **Small offset**. Why does the
@@ -74,3 +116,5 @@ op-amp's own noise is not. It gets through until the op-amp itself runs out of s
 2. Raise the pair's gm/ID to 21. The current falls, and so does the noise. What grew?
 3. On the filter page, look at **Sharper corner**. Now the resistors make most of the noise. Halve the
    smaller capacitor, and see what happens to the resistors, the noise and the power.
+4. On the op-amp page, choose **Low noise**. Then lower the limit step by step, and watch the pair's length, the capacitor and the current.
+   Which one moves first?

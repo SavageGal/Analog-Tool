@@ -248,7 +248,7 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
     <section><h2>Every length that works</h2>
       <p class="legend">Smallest transistor first. Choose a row to use it instead.</p>
       <table class="pick"><thead><tr><th scope="col">Length</th><th scope="col">Total width</th>
-        <th scope="col">Gate area</th><th scope="col">Current</th><th scope="col">g<sub>m</sub>/I<sub>D</sub></th></tr></thead>
+        <th scope="col">Gate area</th><th scope="col">Current</th><th scope="col">g<sub>m</sub>/I<sub>D</sub></th><th scope="col">Noise</th></tr></thead>
         <tbody id="z-lengths"></tbody></table></section>
     <section class="plot"><h2>Efficiency against current density</h2>
       <p class="legend"><span><i class="key sim"></i><span id="z-this"></span></span><span><i class="key" style="background:#b9c2bc"></i>Other lengths</span></p>
@@ -406,6 +406,7 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
         <button type="button" data-set="40,10,1,15">Starting design</button>
         <button type="button" data-set="40,10,1,21">Same, less current</button>
         <button type="button" data-set="40,10,1,15" data-offset="10">Small offset</button>
+        <button type="button" data-set="40,10,1,15" data-noise="150">Low noise</button>
         <button type="button" data-set="120,1,1,15">High gain</button>
         <button type="button" data-set="20,200,1,12">High speed</button>
         <button type="button" data-set="100,200,1,12">High gain and high speed</button>
@@ -445,7 +446,7 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
     <section><h2>Every length that works</h2>
       <p class="legend">Designs that keep their gain in the heat come first, then the smallest. Choose a row to use it instead. The mirror is sized to suit each one.</p>
       <table class="pick"><thead><tr><th scope="col">Pair length</th><th scope="col">Pair width</th>
-        <th scope="col">Mirror</th><th scope="col">Gate area</th><th scope="col">Tail current</th><th scope="col">Offset</th><th scope="col">Gain</th></tr></thead>
+        <th scope="col">Mirror</th><th scope="col">Gate area</th><th scope="col">Tail current</th><th scope="col">Offset</th><th scope="col">Noise</th><th scope="col">Gain</th></tr></thead>
         <tbody id="p-lengths"></tbody></table></section>
     <section class="plot"><h2>Different signals get through, shared ones don’t</h2>
       <p class="legend"><span><i class="key sim"></i>Difference between inputs</span><span><i class="key" style="background:#18241d"></i>Same on both inputs</span></p>
@@ -488,6 +489,7 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
         <button type="button" data-set="1000,10,1,60,15">Starting design</button>
         <button type="button" data-set="1000,10,1,45,15">Less phase margin</button>
         <button type="button" data-set="1000,10,1,60,15" data-offset="10">Small offset</button>
+        <button type="button" data-set="1000,10,1,60,15" data-noise="200">Low noise</button>
         <button type="button" data-set="10000,1,1,60,15">High gain</button>
         <button type="button" data-set="300,100,1,60,12">High speed</button>
         <button type="button" data-set="1000,10,10,60,15">Heavy load</button>
@@ -533,7 +535,7 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
     <section class="full"><h2>Every length that works</h2>
       <p class="legend">Lowest current first. Choose a row to use it instead. The mirror and driver share a length of their own.</p>
       <table class="pick"><thead><tr><th scope="col">Pair length</th><th scope="col">Pair width</th><th scope="col">Mirror</th>
-        <th scope="col">Driver</th><th scope="col">Capacitor</th><th scope="col">Total current</th><th scope="col">Offset</th><th scope="col">Gain</th></tr></thead>
+        <th scope="col">Driver</th><th scope="col">Capacitor</th><th scope="col">Total current</th><th scope="col">Offset</th><th scope="col">Noise</th><th scope="col">Gain</th></tr></thead>
         <tbody id="o-lengths"></tbody></table></section>
     <section class="plot"><h2>Gain at each frequency</h2>
       <p class="legend"><span><i class="key sim"></i>Simulated, with no feedback</span></p>
@@ -579,6 +581,7 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
         <h2>Try these</h2>
         <button type="button" data-set="1000,10,1,60,15">Starting design</button>
         <button type="button" data-set="1000,10,1,60,15" data-offset="10">Small offset</button>
+        <button type="button" data-set="1000,10,1,60,15" data-noise="200">Low noise</button>
         <button type="button" data-set="2500,1,1,60,15">High gain</button>
         <button type="button" data-set="200,150,1,60,12">High speed</button>
         <button type="button" data-set="1000,10,10,60,15">Heavy load</button>
@@ -616,7 +619,7 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
     <section class="full"><h2>Every length that works</h2>
       <p class="legend">Smallest first. All of them need about the same current. Choose a row to use it instead.</p>
       <table class="pick"><thead><tr><th scope="col">Pair length</th><th scope="col">Pair width</th><th scope="col">Current sources</th>
-        <th scope="col">PMOS cascodes</th><th scope="col">NMOS cascodes</th><th scope="col">Mirror</th><th scope="col">Gate area</th><th scope="col">Offset</th><th scope="col">Gain</th></tr></thead>
+        <th scope="col">PMOS cascodes</th><th scope="col">NMOS cascodes</th><th scope="col">Mirror</th><th scope="col">Gate area</th><th scope="col">Offset</th><th scope="col">Noise</th><th scope="col">Gain</th></tr></thead>
         <tbody id="k-lengths"></tbody></table></section>
     <section class="plot"><h2>Gain at each frequency</h2>
       <p class="legend"><span><i class="key sim"></i>Simulated, with no feedback</span></p>
@@ -743,6 +746,7 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
         <button type="button" data-set="1,0.577,5,1,1">Cleanest step</button>
         <button type="button" data-set="1,1.3,5,1,1">Sharper corner</button>
         <button type="button" data-set="1,0.707,1.5,1,1">More accurate</button>
+        <button type="button" data-set="1,0.707,5,1,1" data-noise="250">Low noise</button>
         <button type="button" data-set="0.02,0.707,5,5,1">Audio, 20 kHz</button>
       </div>
     </form>
@@ -1020,7 +1024,7 @@ function showSize(d, asked) {
 
   $("z-lengths").innerHTML = d.designs.map(q => `<tr class="${q.length === c.length ? "on" : ""}">
     <td><label><input type="radio" name="length" value="${q.length}" ${q.length === c.length ? "checked" : ""}>${q.length} µm</label></td>
-    <td>${digits(q.width)} µm</td><td>${digits(q.area)} µm²</td><td>${unit(q.current, "A")}</td><td>${digits(q.gmid)}</td></tr>`).join("");
+    <td>${digits(q.width)} µm</td><td>${digits(q.area)} µm²</td><td>${unit(q.current, "A")}</td><td>${digits(q.gmid)}</td><td>${micro(q.noise)}</td></tr>`).join("");
   $("z-this").textContent = `This design, ${c.length} µm long`;
   sizeSteps(c, asked);
   gmidPlot(d);
@@ -1192,7 +1196,33 @@ function showChance(box, d, wanted, more) {
 /* ---------- noise ---------- */
 const root = v => `${unit(v, "V")}/√Hz`;
 
-function showNoise(box, d, tool, load, more) {
+const micro = v => `${digits(v * 1e6)} µV`;
+
+function tooLoud(tool, d, asked) {                     // what to say when a limit on the noise is why nothing fits
+  if ("quiet_cap" in d) return "No filter here is that quiet. It would need larger capacitors than an op-amp from this tool can drive at this frequency. Allow more noise, allow more gain error, or lower the frequency.";
+  if (d.designs?.length === 0 && d.best_noise) {
+    const least = `No design is that quiet. The least is about ${micro(d.best_noise)}`;
+    if (tool === "opamp") return `${least}. Allow more noise, or lower the speed or the gain.`;
+    return `${least}, because this circuit’s noise depends mostly on the load capacitor. ` +
+      (d.quiet_load ? `With a load of ${d.quiet_load} pF it would work, for more current.` : "Allow more noise.");
+  }
+  if (d.too_loud && !asked.offset) return "No design is that quiet here. Allow more noise, or lower the speed or the gain.";
+  if (d.designs?.length === 0 && d.clash && !d.best_offset && (asked.offset || asked.noise)) return "No design stays within both limits at once. Loosen one of them, or raise the load.";
+  return "";
+}
+function quietStep(tool, d, asked) {
+  const c = d.chosen, C = x => unit(x, "F");
+  const [title, why, sum] = tool === "opamp" ? ["Noise limits how small it can be", "Longer transistors have more area, so they add less flicker noise. The thermal noise, added up over all frequencies, depends mostly on the capacitor and hardly on the speed. A larger one is quieter, but it takes more current to keep the speed.",
+      `C<sub>C</sub> = ${C(c.cap)}<br>Estimated noise: <b>${micro(c.noise)}</b>`]
+    : sieve(tool) ? ["Noise decides the capacitors and the op-amp", "Smaller resistors make less noise, and they need larger capacitors. The op-amp adds noise too, so it gets a limit of its own. The app simulates the noise and improves whichever part has too much.",
+      (d.cap > asked.cap ? `Smallest capacitor: you entered ${C(asked.cap * 1e-12)}, and the app uses <b>${C(d.cap * 1e-12)}</b>` : `Smallest capacitor: stays at <b>${C(d.cap * 1e-12)}</b>`) +
+        (d.opamp_noise ? `<br>${tool === "chain" ? "Each op-amp" : "Op-amp"}: at most <b>${micro(d.opamp_noise * 1e-6)}</b> of its own` : "")]
+    : ["Leave out the noisy designs", "Longer transistors have more area, so they add less flicker noise. What remains depends mostly on the load capacitor. The app leaves out every design that is over your limit.",
+      `Estimated noise: <b>${micro(c.noise)}</b>`];
+  return `<li><div><strong>${title}</strong><br>${why}</div><div class="sum">${sum}</div></li>`;
+}
+
+function showNoise(box, d, tool, asked, more) {
   const s = more.spectrum, [from, to] = more.band, lo = 0, hi = Math.ceil(Math.log10(s.at(-1)[0]) - 0.01);
   const x = f => X((Math.log10(f) - lo) / (hi - lo)), all = s.flatMap(p => [p[1], p[2]]).filter(v => v > 0);
   const top = Math.ceil(Math.log10(Math.max(...all))), low = Math.max(Math.floor(Math.log10(Math.min(...all))), top - 5);
@@ -1216,14 +1246,17 @@ function showNoise(box, d, tool, load, more) {
   const most = shares.reduce((a, b) => b[1] > a[1] ? b : a)[0], slow = more.flicker_share, h = more.hand;
   const what = slow > 0.5 ? `${Math.round(slow * 100)}% of the total is flicker noise, which is strongest at low frequencies. A larger area makes it weaker.`
     : most === "Resistors" ? "Most of it is thermal noise from the filter’s resistors. A larger capacitor allows smaller resistors, which make less noise."
-    : `${Math.round((1 - slow) * 100)}% of the total is thermal noise. A higher g<sub>m</sub>, which takes more current, makes it weaker.`;
+    : `${Math.round((1 - slow) * 100)}% of the total is thermal noise. A larger capacitor makes the total smaller, but it takes more current to drive.`;
   const at = t => Math.sqrt(t.thermal + t.flicker / 1e3 ** t.slope);
   const terms = tool === "chain" ? [] : tool === "size" ? [`${root(at(h.transistor))} from the transistor`, `${root(Math.sqrt(h.resistor))} from the resistor`]
     : h.ratios ? [`√2 × ${root(at(h.pair))} from the pair`, `√2 × ${digits(h.ratios.source)} × ${root(at(h.source))} from the current sources`, `√2 × ${digits(h.ratios.mirror)} × ${root(at(h.mirror))} from the mirror`]
     : [`√2 × ${root(at(h.pair))} from the pair`, `√2 × ${digits(h.ratio)} × ${root(at(h.mirror))} from the mirror`,
       ...(h.resistors ? [`${root(Math.sqrt(h.resistors))} from the resistors`] : [])];
-  box.querySelector(".said").innerHTML = tool === "chain" ? `${what} The noise of each stage also goes through all the stages after it.`
-    : `${what} By hand at 1 kHz: ${terms.join(terms.length > 2 ? ", " : " and ").replace(/, ([^,]*)$/, " and $1")}. They add up as squares.`;
+  const met = more.total * 1e6 <= asked.noise * 1.001;
+  const verdict = asked.noise ? `It adds up to <b>${micro(more.total)}</b>. <span class="${met ? "met" : "far"}">${met ? "That is within" : "✕ That is over"} your limit of ${asked.noise} µV.</span> ` : "";
+  const invite = asked.noise ? "" : " Enter the most noise you can accept, and the app looks for a design that stays within it.";
+  box.querySelector(".said").innerHTML = verdict + (tool === "chain" ? `${what} The noise of each stage also goes through all the stages after it.`
+    : `${what} By hand at 1 kHz: ${terms.join(terms.length > 2 ? ", " : " and ").replace(/, ([^,]*)$/, " and $1")}. They add up as squares.`) + invite;
 }
 
 /* ---------- the differential pair ---------- */
@@ -1253,7 +1286,7 @@ function showPair(d, asked) {
   $("p-lengths").innerHTML = d.designs.map(q => `<tr class="${q.length === c.length ? "on" : ""}">
     <td><label><input type="radio" name="pair-length" value="${q.length}" ${q.length === c.length ? "checked" : ""}>${q.length} µm</label></td>
     <td>${digits(q.pair.width)} µm</td><td>${um(q.mirror, q.mirror.length)}</td><td>${digits(q.area)} µm²</td>
-    <td>${unit(q.tail_current, "A")}</td><td>±${mV(3 * q.offset)}</td><td>${digits(q.gain)}×</td></tr>`).join("");
+    <td>${unit(q.tail_current, "A")}</td><td>±${mV(3 * q.offset)}</td><td>${micro(q.noise)}</td><td>${digits(q.gain)}×</td></tr>`).join("");
   $("p-room").innerHTML = room(s.devices, [["Pair", "m2"], ["Mirror", "m4"], ["Tail", "m5"]]);
   pairSteps(c, asked);
   rejectPlot(d);
@@ -1339,7 +1372,7 @@ function showOpamp(d, asked) {
   $("o-lengths").innerHTML = d.designs.map(q => `<tr class="${q.length === c.length ? "on" : ""}">
     <td><label><input type="radio" name="opamp-length" value="${q.length}" ${q.length === c.length ? "checked" : ""}>${q.length} µm</label></td>
     <td>${digits(q.pair.width)} µm</td><td>${um(q.mirror, q.mirror.length)}</td><td>${um(q.driver, q.driver.length)}</td>
-    <td>${unit(q.cap, "F")}</td><td>${unit(q.supply_current, "A")}</td><td>±${mV(3 * q.offset)}</td><td>${digits(q.gain)}×</td></tr>`).join("");
+    <td>${unit(q.cap, "F")}</td><td>${unit(q.supply_current, "A")}</td><td>±${mV(3 * q.offset)}</td><td>${micro(q.noise)}</td><td>${digits(q.gain)}×</td></tr>`).join("");
   $("o-room").innerHTML = room(s.devices, [["Pair", "m2"], ["Mirror", "m4"], ["Tail", "m5"], ["Driver", "m6"], ["Current source", "m7"]]);
   opampSteps(c, asked);
   opampPlots(d);
@@ -1436,7 +1469,7 @@ function showFolded(d, asked) {
   $("k-lengths").innerHTML = d.designs.map(q => `<tr class="${q.length === c.length ? "on" : ""}">
     <td><label><input type="radio" name="folded-length" value="${q.length}" ${q.length === c.length ? "checked" : ""}>${q.length} µm</label></td>
     <td>${digits(q.pair.width)} µm</td><td>${um(q.source)}</td><td>${um(q.top_p)}</td><td>${um(q.top_n)}</td><td>${um(q.mirror)}</td>
-    <td>${digits(q.area)} µm²</td><td>±${mV(3 * q.offset)}</td><td>${digits(q.gain)}×</td></tr>`).join("");
+    <td>${digits(q.area)} µm²</td><td>±${mV(3 * q.offset)}</td><td>${micro(q.noise)}</td><td>${digits(q.gain)}×</td></tr>`).join("");
   $("k-room").innerHTML = room(s.devices, [["Pair", "m2"], ["Tail", "m5"], ["Current source", "m4"], ["PMOS cascode", "m7"], ["NMOS cascode", "m9"], ["Mirror", "m11"]]);
   foldedSteps(c, asked);
   opampPlots(d, "k");
@@ -1469,6 +1502,7 @@ let filtered;
 const percent = x => digits(x * 100, 2) + "%";
 function showFilter(d, asked) {
   const c = filtered = d.chosen;
+  if (c) c.quiet = d.opamp_noise;
   if (!c) return (d.speed_needed === null
     ? "No op-amp could be that accurate at this sharpness. "
     : `This needs an op-amp with a speed of about ${unit(d.speed_needed, "Hz")}, faster than this tool can make for these capacitors. `) +
@@ -1547,6 +1581,7 @@ function showChain(d, asked) {
   chainFields();
   const c = chained = d.chosen;
   if (!c) return "One of the stages needs a faster op-amp than this tool can make. Lower the frequency or the order, allow more error, or choose a Bessel shape.";
+  for (const q of c.stages) q.quiet = d.opamp_noise;
   const s = d.sim, p = d.perfect, ok = s.error <= d.within * 1.01;
   const line = (name, a, b, kind = "") => `<tr><td>${name}</td><td>${a}</td><td class="${kind}">${b}</td></tr>`;
   const edge = (key, name) => key in p ? line(name, unit(p[key], "Hz"), s[key] == null ? "None found" : unit(s[key], "Hz")) : "";
@@ -1874,7 +1909,7 @@ function bandPlot(box, d, band) {
 function page(id, address, fields, draw) {
   const view = $(id), box = view.querySelector(".problem");
   let latest = 0, timer, extra = {}, again, chance, hiss, apart, shown = null;
-  const limit = view.querySelector("[data-optional]"), lucky = address === "mirror" || address === "reference";
+  const offers = view.querySelector("[data-optional]"), lucky = address === "mirror" || address === "reference";
   if (CHECKS[address]) {
     view.querySelector(".try").insertAdjacentHTML("beforebegin", `<label class="check"><input type="checkbox">
       <span>Reach the targets everywhere</span><small>${WHERE}</small></label>`);
@@ -1900,11 +1935,13 @@ function page(id, address, fields, draw) {
     hiss = view.querySelector(".hiss");
     if (address === "mirror") { apart.remove(); apart = null; }
     if (lucky) { hiss.remove(); hiss = null; }  // these have no gain to compare noise with
+    else view.querySelector(".check").insertAdjacentHTML("beforebegin", `<label>Most noise, if it matters
+      <span class="field"><input id="${id}-noise" data-optional="noise" inputmode="decimal" placeholder="any"><span>µV</span></span></label>`);
     if (address === "reference") {              // no larger design would make it steadier
       view.querySelector(".check").remove();
       apart.querySelector(".note").textContent = "Limits: 10% for the supply and capacitor, and 15% for all the resistors together. The transistors are typical and at 27 °C here.";
     }
-    if (limit || lucky) {
+    if (offers || lucky) {
       (hiss || again).insertAdjacentHTML("beforebegin", `<div class="plots chance stale">
         <section class="plot"><h2>What if matching transistors come out slightly different?</h2>
           <p class="legend">200 copies of this design, each with its own random differences. ${lucky ? `The error is how far the ${address === "mirror" ? "output current" : "voltage"} is off.` : "The offset is the input voltage it takes to balance the two sides."}</p>
@@ -1915,6 +1952,7 @@ function page(id, address, fields, draw) {
       chance = view.querySelector(".chance");
     }
   }
+  const limits = [...view.querySelectorAll("[data-optional]")];
   const tick = () => view.querySelector(".check input"), everywhere = () => !!tick()?.checked;
   const live = on => view.querySelectorAll(".live").forEach(e => e.classList.toggle("stale", !on));
 
@@ -1937,14 +1975,16 @@ function page(id, address, fields, draw) {
       asked[name] = text === "" ? NaN : Number(text);
       if (!isFinite(asked[name])) return problem("Every value must be a number greater than zero.");
     }
-    const small = limit ? limit.value.trim().replace(",", ".") : "";
-    view.querySelectorAll("[data-set]").forEach(b =>
-      b.setAttribute("aria-pressed", b.dataset.set === Object.values(asked).join() && (b.dataset.offset || "") === small));
-    if (small) {
-      asked.offset = Number(small);
-      if (!isFinite(asked.offset)) return problem("Every value must be a number greater than zero.");
+    const entered = Object.values(asked).join();
+    for (const e of limits) {
+      const text = e.value.trim().replace(",", ".");
+      if (text) asked[e.dataset.optional] = Number(text);
+      if (text && !isFinite(Number(text))) return problem("Every value must be a number greater than zero.");
     }
-    if (tick()) view.querySelector(".check small").textContent = everywhere() ? address === "chain" ? "Trying designs. This can take a minute or two." : "Trying designs. This can take a few seconds." : WHERE;
+    view.querySelectorAll("[data-set]").forEach(b =>
+      b.setAttribute("aria-pressed", b.dataset.set === entered && ["offset", "noise"].every(k => (b.dataset[k] || "") === String(asked[k] ?? ""))));
+    if (tick()) view.querySelector(".check small").textContent = everywhere() ? address === "chain" || asked.noise ? "Trying designs. This can take a minute or two." : "Trying designs. This can take a few seconds."
+      : asked.noise && sieve(address) ? "Looking for a quiet design. This can take up to half a minute." : WHERE;
     let d;
     try {
       d = await (await fetch(address, { method: "POST", body: JSON.stringify({ ...asked, ...extra, everywhere: everywhere() }) })).json();
@@ -1952,7 +1992,8 @@ function page(id, address, fields, draw) {
     if (mine !== latest) return;               // a newer request is on its way
     if (tick()) view.querySelector(".check small").textContent = WHERE;
     if (d.error) return problem(d.error, d.details);
-    const trouble = draw(d, { ...asked, ...d.aim });
+    const trouble = tooLoud(address, d, asked) || draw(d, { ...asked, ...d.aim });
+    if (!trouble && asked.noise) view.querySelector(".working ol").insertAdjacentHTML("beforeend", quietStep(address, d, asked));
     problem(trouble); live(!trouble);
     if (!trouble) { shown = d.number; if (api.follow) api.follow(); }
     if (trouble || !again) return;
@@ -1973,7 +2014,7 @@ function page(id, address, fields, draw) {
     if (hiss) {
       const more = await check("noise");
       if (!more) return;
-      showNoise(hiss, d, address, asked.load, more);
+      showNoise(hiss, d, address, asked, more);
       hiss.classList.remove("stale");
     }
     if (!d.rows) {
@@ -1991,21 +2032,21 @@ function page(id, address, fields, draw) {
     if (address === "reference") steadyEverywhere(apart, d, [...more.rows, ...more.mixes], "cases");
     apart.classList.remove("stale");
   }
-  function set(values, small = "") {
-    if (limit) limit.value = small;
+  function set(values, more = {}) {
+    for (const e of limits) e.value = more[e.dataset.optional] || "";
     Object.values(fields).forEach((input, i) => { $(input).value = values[i]; });
     extra = {}; run();
   }
   const form = view.querySelector("form");
   form.addEventListener("input", e => { extra = {}; clearTimeout(timer); timer = setTimeout(run, e.target.type === "checkbox" ? 0 : 350); });
   form.addEventListener("submit", e => { e.preventDefault(); run(); });
-  view.querySelectorAll("[data-set]").forEach(b => b.addEventListener("click", () => set(b.dataset.set.split(","), b.dataset.offset)));
+  view.querySelectorAll("[data-set]").forEach(b => b.addEventListener("click", () => set(b.dataset.set.split(","), b.dataset)));
   const api = { run, set, also(more) { extra = more; run(); }, address,
     get shown() { return shown; },
     values: () => Object.fromEntries(Object.entries(fields).map(([name, input]) => [name, $(input).value.trim()])),
     restore(d) {
       for (const [name, input] of Object.entries(fields)) $(input).value = d.targets[name];
-      if (limit) limit.value = d.offset || "";
+      for (const e of limits) e.value = d[e.dataset.optional] || "";
       if (tick()) tick().checked = d.everywhere;
       extra = d.length ? { length: d.length } : {}; run();
     } };
@@ -2161,7 +2202,8 @@ $("to-hand").addEventListener("click", () => {
 });
 function openOpamp(q) {
   seen.add("opamp"); open("opamp"); scrollTo(0, 0);
-  opamps.set([q.opamp_gain, +(q.opamp_speed / 1e6).toPrecision(4), +(q.opamp_load * 1e12).toPrecision(4), 60, 15]);
+  opamps.set([q.opamp_gain, +(q.opamp_speed / 1e6).toPrecision(4), +(q.opamp_load * 1e12).toPrecision(4), 60, 15],
+    q.quiet ? { noise: +(q.quiet * 1.1).toPrecision(3) } : {});      // simulated, it comes out a little higher
 }
 $("to-opamp").addEventListener("click", () => openOpamp(filtered));
 /* ---------- change a size ---------- */

@@ -21,7 +21,7 @@ import sys
 from amplifier import (MODEL, NFET, PFET, PMODEL, VDD, SpiceError, corner,
                        run_spice)
 from make_table import VCM
-from sizing import MAX_WIDTH, between_widths, split, table
+from sizing import MAX_WIDTH, between_widths, noise_total, split, table
 
 LEAD = 2                        # the pair and mirror must be this much faster than the
                                 # target, or that wastes current and turns the phase
@@ -154,7 +154,7 @@ def evaluate(length_index, gmid, speed, load_c, mirror_index, vsg, start=None):
             "gm": pair["gm"], "gmid": pair["gmid"], "added": added,
             "rout": 1 / conductance, "gain": pair["gm"] / conductance,
             "hot_gain": hot_gain(length_index, mirror_index, pair, mirror, current),
-            "offset": random_offset(pair, mirror),
+            "offset": random_offset(pair, mirror), "noise": noise(pair, mirror, speed),
             "speed": speed, "mirror_speed": mirror_speed,
             "pair_speed": pair_speed, "loss": loss,
             "tail_voltage": VCM - pair["vgs"],
@@ -180,29 +180,41 @@ def random_offset(pair, mirror):
     return math.sqrt(2 / pair["match"] + 2 * ratio**2 / mirror["match"])
 
 
-def best_mirror(length_index, gmid, speed, load_c, gain, offset):
+def noise(pair, mirror, high):
+    """The noise at the input, from 10 Hz to `high`. The tail's reaches both sides equally,
+    so it cancels."""
+    return noise_total(pair["gm"], high, [(2, pair, NFET), (2, mirror, PFET)])
+
+
+def misfit(d, offset, noise):
+    """How far a design is from its limits, in volts. Up to 1, it stays within both."""
+    return max(SIGMAS * d["offset"] / offset, d["noise"] / noise)
+
+
+def best_mirror(length_index, gmid, speed, load_c, gain, offset, noise):
     """Try every mirror that reaches the targets, and keep the one that holds the most gain
     when it is hot. If none reaches them, returns the one that comes closest."""
     designs = [evaluate(length_index, gmid, speed, load_c, n, vsg)
                for n in range(len(table("mirror")["lengths"])) for vsg in MIRROR_VSGS]
     designs = [d for d in designs if d]
     enough = [d for d in designs if d["gain"] >= gain]
-    fits = [d for d in enough if SIGMAS * d["offset"] <= offset]
+    fits = [d for d in enough if misfit(d, offset, noise) <= 1]
     if fits:
         return max(fits, key=lambda d: d["hot_gain"])
     if enough:
-        return min(enough, key=lambda d: d["offset"])
+        return min(enough, key=lambda d: misfit(d, offset, noise))
     return max(designs, key=lambda d: d["gain"], default=None)
 
 
-def size(gain, speed, load_c, gmid, offset=math.inf):
-    """Every length that can do the job. `offset` is the largest one allowed, in volts. First come those that keep the gain when they
+def size(gain, speed, load_c, gmid, offset=math.inf, noise=math.inf):
+    """Every length that can do the job. `offset` and `noise` are limits, in volts. First come those that keep the gain when they
     are hot, and among them the one with the smallest gate area."""
-    fast = [best_mirror(n, gmid, speed * MARGIN, load_c, gain * MARGIN, offset)
+    fast = [best_mirror(n, gmid, speed * MARGIN, load_c, gain * MARGIN, offset,
+                        noise)
             for n in range(len(table("pair")["lengths"]))]
     fast = [d for d in fast if d]
     return sorted((d for d in fast if d["gain"] >= gain * MARGIN
-                   and SIGMAS * d["offset"] <= offset),
+                   and misfit(d, offset, noise) <= 1),
                   key=lambda d: (d["hot_gain"] < gain * HOT_MARGIN, d["area"])), fast
 
 
@@ -313,20 +325,23 @@ def check_targets(gain, speed, load, gmid):
     return None
 
 
-def out_of_reach(gain, fast):
+def out_of_reach(gain, fast, offset=math.inf, noise=math.inf):
     """What to say when no design does everything: the best gain, and the smallest offset
-    (V) among the designs that have enough gain."""
+    and noise (V) among the designs that have enough gain, if they are over the limit."""
+    enough = [d for d in fast if d["gain"] >= gain * MARGIN]
+    least = min((SIGMAS * d["offset"] for d in enough), default=0)
+    quietest = min((d["noise"] for d in enough), default=0)
     return {"designs": [], "best_gain": max((d["gain"] / MARGIN for d in fast), default=None),
-            "best_offset": min((SIGMAS * MARGIN * d["offset"] for d in fast
-                                if d["gain"] >= gain * MARGIN), default=None)}
+            "best_offset": least * MARGIN if least > offset else None,
+            "best_noise": quietest if quietest > noise else None, "clash": bool(enough)}
 
 
-def run_pair(gain, speed, load, gmid, length=None, offset=math.inf):
-    """The whole of step 4a. Units: V/V, MHz, pF, per volt, um, mV."""
-    load_c = load * 1e-12
-    designs, fast = size(gain, speed * 1e6, load_c, gmid, offset / 1e3 / MARGIN)
+def run_pair(gain, speed, load, gmid, length=None, offset=math.inf, noise=math.inf):
+    """The whole of step 4a. Units: V/V, MHz, pF, per volt, um, mV, uV."""
+    load_c, limits = load * 1e-12, (offset / 1e3 / MARGIN, noise / 1e6)
+    designs, fast = size(gain, speed * 1e6, load_c, gmid, *limits)
     if not designs:
-        return out_of_reach(gain, fast)
+        return out_of_reach(gain, fast, *limits)
     chosen = next((d for d in designs if d["length"] == length), designs[0])
     sim, diff, common, sweep = simulate(chosen, load_c)
     return {"designs": designs, "chosen": chosen, "sim": sim, "diff": diff,

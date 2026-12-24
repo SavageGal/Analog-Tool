@@ -171,8 +171,9 @@ def shares(wanted, cap, edges, allowed):
     return [low * q for _, _, q in wanted]
 
 
-def design(kind, shape, order, cutoff, upper, cap, load_c, allowed):
-    """All stages, or None if one of them needs an op-amp that can't be made. SI units."""
+def design(kind, shape, order, cutoff, upper, cap, load_c, allowed, noise=math.inf):
+    """All stages, or None if one of them needs an op-amp that can't be made. SI units.
+    `noise` limits each op-amp's own noise."""
     wanted, edges = plan(kind, shape, order, cutoff, upper), band(kind, cutoff, upper)
     each = shares(wanted, cap, edges, allowed)
     stages = []
@@ -194,7 +195,8 @@ def design(kind, shape, order, cutoff, upper, cap, load_c, allowed):
                 # Current into a resistor needs a strong output, as a capacitor does
                 load = drives + RESISTOR_LOAD / (2 * math.pi * speed * resistor)
                 choices += [(d["supply_current"], d, speed, gain, load) for d in
-                            opamp.size(gain, speed, OPAMP_MARGIN, load, OPAMP_GMID)[0][:1]]
+                            opamp.size(gain, speed, OPAMP_MARGIN, load, OPAMP_GMID,
+                                       noise=noise)[0][:1]]
         if not choices:
             return None
         _, chosen, speed, gain, load = min(choices, key=lambda c: c[0])
@@ -318,14 +320,16 @@ def check_targets(kind, shape, order, cutoff, upper, within, cap, load):
     return None
 
 
-def run_chain(kind, shape, order, cutoff, upper, within, cap, load):
-    """Design and simulate the whole filter. Units as in check_targets."""
+def run_chain(kind, shape, order, cutoff, upper, within, cap, load, noise=math.inf):
+    """Design and simulate the whole filter. Units as in check_targets. `noise` is for each
+    op-amp alone, in uV."""
     kind, shape, order = KINDS[int(kind)], SHAPES[int(shape)], int(order)
     low, high, c, load_c = cutoff * 1e6, upper * 1e6, cap * 1e-12, load * 1e-12
     target = within / 100
     allowed, best, worked, inputs = target * ROOM, None, None, None
     for tries in range(1, TRIES + 1):
-        d = design(kind, shape, order, low, high, c, load_c, allowed)
+        d = design(kind, shape, order, low, high, c, load_c, allowed,
+                   noise / 1e6)
         if d is None:
             if worked is None:
                 break

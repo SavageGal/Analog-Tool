@@ -27,10 +27,7 @@ import opamp
 from amplifier import MODEL, NFET, PFET, PMODEL, VDD, run_spice
 from diffpair import TAIL_LENGTH
 from make_table import ROOM, VCM
-
-KT4 = 4 * 1.380649e-23 * 300.15             # 4kT at 27 degrees, in joules
-LOWEST = 10                                 # Hz; where adding up the noise starts
-SLOPE = {NFET: 0.84, PFET: 0.88}            # flicker noise falls as 1 / f^this
+from sizing import KT4, LOWEST, SLOPE
 
 # For each tool: the input source, and which parts belong together
 GROUPS = {
@@ -283,6 +280,95 @@ def check(tool, d, load):
             "corner": next((f for f, row, s in zip(column, spectrum, flicker)
                             if s < row[1] / 2), None),
             "hand": numbers}
+
+
+# ---------------------------------------------------------- staying within a limit
+
+TRIES = 6
+CLOSER = 0.985                              # aim a little below the limit when it was missed
+LARGEST_CAP = 100                           # pF, as the filter pages accept
+
+
+def within(tool, run, limit):
+    """run(), but only for designs whose simulated noise stays within `limit`, in uV.
+
+    The result has the last check() in "heard". Without a design, "best_noise" is the least
+    noise that was possible, in volts, and "quiet_load" a load in pF that would do.
+    """
+    if tool in ("filter", "chain"):
+        return lambda *values, **extra: larger_capacitors(tool, run, limit, list(values))
+
+    def quieter(*values, **extra):
+        result = try_it(*values, **extra)
+        if tool != "opamp" and result.get("best_noise"):    # say which load would do
+            found, load = result, values[2]
+            for _ in range(3):
+                load = float(f"{load * (found['best_noise'] * 1e6 / limit) ** 2 * 1.05:.2g}")
+                if load > 1000:
+                    break
+                found = try_it(*values[:2], load, *values[3:], **extra)
+                if found.get("chosen"):
+                    result["quiet_load"] = load
+                if not found.get("best_noise"):
+                    break
+        return result
+
+    def try_it(*values, **extra):
+        """The calculators estimate the noise by hand. Where the simulation finds more, ask
+        them for less."""
+        aim, best = limit, None
+        for _ in range(TRIES):
+            result = run(*values, noise=aim, **extra)
+            if not result.get("chosen"):
+                break
+            result["heard"] = check(tool, result["chosen"], values[2])
+            total = result["heard"]["total"] * 1e6
+            if total <= limit:
+                return result
+            best = min(best or total, total)
+            aim *= CLOSER * limit / total
+        if best:
+            return {"designs": [], "best_gain": None, "best_offset": None,
+                    "best_noise": best / 1e6}
+        if not result.get("best_noise") and run(*values, **extra).get("chosen"):
+            result["too_loud"] = True               # only the noise limit stands in the way
+        return result
+
+    return quieter
+
+
+def larger_capacitors(tool, run, limit, values):
+    """The noise of the resistors falls with the square root of the capacitors, because larger
+    capacitors go with smaller resistors. The op-amps get a limit of their own."""
+    where = {"filter": 2, "chain": 6}[tool]
+    asked = cap = values[where]
+    aim = math.inf                                  # uV, for each op-amp
+    for tries in range(TRIES):
+        if cap > LARGEST_CAP:
+            break
+        values[where] = cap
+        result = run(*values, noise=aim)
+        if not result.get("chosen"):
+            if tries == 0:
+                return result                       # the limit has nothing to do with it
+            break
+        found = result["heard"] = check(tool, result["chosen"], values[where + 1])
+        total = found["total"] * 1e6
+        if total <= limit:
+            return {**result, "cap": cap, "opamp_noise": aim if aim < math.inf else None}
+        # Give each half of what is allowed (as squares), or more if the other needs less
+        allowed = (CLOSER * limit) ** 2
+        passive = found["shares"]["Resistors"] * total ** 2
+        active = total ** 2 - passive
+        most = max(allowed / 2, allowed - active)
+        if passive > most:
+            cap = float(f"{cap * passive / most:.3g}")
+        most = max(allowed / 2, allowed - passive)
+        if active > most:
+            stages = result["chosen"].get("stages", [result["chosen"]])
+            loudest = max(s["opamp"]["noise"] for s in stages) * 1e6
+            aim = min(aim, loudest) * math.sqrt(most / active)
+    return {"chosen": None, "quiet_cap": cap if cap > asked else None}
 
 
 def main():

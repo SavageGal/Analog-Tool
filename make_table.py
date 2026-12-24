@@ -31,6 +31,8 @@ a table stores:
     match how alike two of them are, 1/V^2 (pair, mirror, sink and low_ only). One over its square root
           is the standard deviation of the gate voltage that gives a certain current. In
           this form it grows with width, like the others.
+    hiss  thermal noise of the drain current, A^2/Hz (nfet, pair, mirror and low_ only)
+    crackle  its flicker noise at 1 Hz, A^2/Hz (the same tables)
 """
 
 import json
@@ -77,6 +79,7 @@ JOBS["mirror_hot"] = JOBS["mirror"][:4] + ((0.05, 1.2), JOBS["mirror"][5])
 JOBS["driver_hot"] = JOBS["mirror"][:4] + ((0.05, 1.2), lambda v: (VCM, VDD - v, VDD))
 HOT = ("fs", 125)               # see corners.py
 STEP = 0.025
+NOISES = {"id": "hiss", "1overf": "crackle"}     # ngspice's names, and ours
 
 
 def characterize(job, width, length):
@@ -90,22 +93,31 @@ def characterize(job, width, length):
         drain, gate, source = voltages(v)
         copies.append(f"Vd{n} d{n} 0 dc {drain:.5g} ac 1\nVg{n} g{n} 0 {gate:.5g}\n"
                       f"Vs{n} s{n} 0 {source:.5g}\n"
-                      f"X{n} d{n} g{n} s{n} body {device} w={width} l={length}")
+                      f"X{n} d{n} g{n} s{n} body {device} w={width} l={length}\n"
+                      f"F{n} 0 sum Vd{n} 1")
     keys = ("id", "gm", "gds") + (() if job.endswith("_hot") else ("cgg",))
     if job.startswith("top_"):
         keys += ("gmb",)
     inside = [[f"@m.x{n}.m{device}[{'gmbs' if key == 'gmb' else key}]" for n in range(len(steps))] for key in keys]
     name = f"table_{job}_{width}_{length}"
+    # Through Rsum, a noise current in A becomes the same number in V
+    noisy = job in ("nfet", "pair", "mirror", "low_n", "low_p")
+    noise = ["noise v(sum) Vd0 dec 1 1 10 1", "setplot noise1"] + [
+        f"wrdata {name}_{kind}.txt " + " ".join(f"onoise.m.x{n}.m{device}.{kind}"
+                                                for n in range(len(steps)))
+        for kind in NOISES] if noisy else []
     netlist = "\n".join([
         f"* Transistor data: {job}, W={width} um, L={length} um", model,
-        f"Vbody body 0 {body}", *copies, ".control", "set wr_singlescale",
+        f"Vbody body 0 {body}", "Rsum sum 0 1", *copies, ".control", "set wr_singlescale",
         "save all " + " ".join(sum(inside, [])), "op",
         *(f"wrdata {name}_{n}.txt {' '.join(names)}" for n, names in enumerate(inside)),
         f"ac lin 1 {FREQ} {FREQ}",
         f"wrdata {name}_ac.txt " + " ".join(f"imag(i(Vd{n}))" for n in range(len(steps))),
-        "quit", ".endc", ".end", ""])
-    *dc, ac = run_spice(name, netlist, [f"{name}_{n}.txt" for n in range(len(keys))]
-                        + [f"{name}_ac.txt"])
+        *noise, "quit", ".endc", ".end", ""])
+    found = run_spice(name, netlist, [f"{name}_{n}.txt" for n in range(len(keys))]
+                      + [f"{name}_ac.txt"]
+                      + [f"{name}_{kind}.txt" for kind in NOISES if noisy])
+    dc, ac, noises = found[:len(keys)], found[len(keys)], found[len(keys) + 1:]
     columns = [[abs(x) for x in rows[0][-len(steps):]] for rows in dc]
     columns.append([-i / (2 * math.pi * FREQ) for i in ac[0][-len(steps):]])
     if any(len(column) != len(steps) for column in columns):
@@ -116,6 +128,9 @@ def characterize(job, width, length):
         names += ("match",)
         columns.append([(gm / s) ** 2 for gm, s in zip(
             columns[1], spread(device, width, length, body, [voltages(v) for v in steps]))])
+    if noisy:
+        names += tuple(NOISES.values())
+        columns += [[x * x for x in rows[0][-len(steps):]] for rows in noises]
     return {name: [float(f"{x:.5g}") for x in column] for name, column in zip(names, columns)}
 
 

@@ -29,14 +29,14 @@ A Windows app for learning and doing analog circuit design. It has ten tools:
 Every sized design is also checked in heat and cold, with fast and slow transistors. For every circuit except the reference, the app
 can resize it to pass everywhere. Another check puts the supply, reference current, resistors and capacitors at their limits. The current mirror, the differential pair, the op-amps and the voltage reference are also simulated 200 times with
 random differences between their transistors, which shows how large their offset or error can get. The amplifier, pair, op-amp and filter pages also show how much noise the design adds, and
-which parts cause it.
+which parts cause it. Enter a limit there, and the app looks for a design that stays within it.
 
 On the differential pair and two-stage op-amp pages, you can also change any size and see what it was doing.
 
 You can save a design and open it again, or export it with its transistor models and a one-page report, to run in ngspice
 without this app.
 
-Version 0.17 covers seven circuits: the common-source amplifier, the current mirror, the differential pair, the
+Version 0.18 covers seven circuits: the common-source amplifier, the current mirror, the differential pair, the
 two-stage op-amp, the folded-cascode op-amp, the bandgap voltage reference and Sallen-Key filters.
 
 ![The app designing a voltage reference](docs/screenshot.png)

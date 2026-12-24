@@ -19,7 +19,7 @@ import sys
 from bisect import bisect_right
 from functools import lru_cache
 
-from amplifier import HERE, VDD, SpiceError, simulate_amplifier
+from amplifier import HERE, NFET, PFET, VDD, SpiceError, simulate_amplifier
 
 VDS = VDD / 2               # the output sits at half the supply
 MAX_WIDTH = 1000            # um in total
@@ -30,6 +30,11 @@ MARGIN = 1.02               # aim 2% high, to cover reading between table entrie
 @lru_cache
 def table(job="nfet"):
     return json.loads((HERE / "models" / f"{job}_table.json").read_text())
+
+
+KT4 = 4 * 1.380649e-23 * 300.15             # 4kT at 27 degrees, in joules
+LOWEST = 10                                 # Hz; where adding up the noise starts
+SLOPE = {NFET: 0.84, PFET: 0.88}            # flicker noise falls as 1 / f^this
 
 
 # -------------------------------------------------------- reading the table
@@ -59,6 +64,21 @@ def split(width):
     """Total width -> (number of copies, width of each)."""
     copies = math.ceil(width / MAX_COPY - 1e-9)
     return copies, width / copies
+
+
+def noise_total(gm, high, transistors, steady=0.0):
+    """All noise from LOWEST to `high`, in volts, as if it came in at the input.
+
+    `transistors` lists (how many, its numbers, which kind). A noise current in any of them
+    counts for as much as this voltage at the input: current / gm. `steady` is the noise
+    current of resistors, in A^2/Hz.
+    """
+    total = steady * (high - LOWEST)
+    for count, t, device in transistors:
+        rest = 1 - SLOPE[device]            # the area under 1 / f^slope
+        total += count * (t["hiss"] * (high - LOWEST)
+                          + t["crackle"] * (high ** rest - LOWEST ** rest) / rest)
+    return math.sqrt(max(total, 0.0)) / gm
 
 
 def stage_gain(current, gm, gds):
@@ -101,13 +121,15 @@ def evaluate(length_index, width, gain, load_c):
     rd = VDS / point["id"]
     rout = 1 / (1 / rd + point["gds"])
     copies, each = split(width)
+    bandwidth = 1 / (2 * math.pi * rout * (load_c + point["cdd"]))
     return {"length": table()["lengths"][length_index], "width": width,
             "copies": copies, "each": each, "area": width * table()["lengths"][length_index],
             "vgs": point["vgs"], "vout": VDS, "current": point["id"], "rd": rd,
             "gm": point["gm"], "ro": 1 / point["gds"], "cdd": point["cdd"],
             "gmid": point["gm"] / point["id"], "density": point["id"] / width,
             "gain": point["gm"] * rout,
-            "bandwidth": 1 / (2 * math.pi * rout * (load_c + point["cdd"]))}
+            "bandwidth": bandwidth,
+            "noise": noise_total(point["gm"], bandwidth, [(1, point, NFET)], KT4 / rd)}
 
 
 def narrowest(length_index, gain, bandwidth, load_c):
@@ -131,14 +153,14 @@ def narrowest(length_index, gain, bandwidth, load_c):
     return works(width) or works(high)
 
 
-def size(gain, bandwidth, load_c):
-    """Every length that can do the job, smallest gate area first."""
+def size(gain, bandwidth, load_c, noise=math.inf):
+    """Every length that can do the job, smallest gate area first. `noise` is in volts."""
     for margin in (MARGIN, 1):              # near the limit, give up the margin
         designs = [narrowest(n, gain * margin, bandwidth * margin, load_c)
                    for n in range(len(table()["lengths"]))]
-        if any(designs):
+        if any(d and d["noise"] <= noise for d in designs):
             break
-    return sorted((d for d in designs if d), key=lambda d: d["area"])
+    return sorted((d for d in designs if d and d["noise"] <= noise), key=lambda d: d["area"])
 
 
 def check_targets(gain, bandwidth, load):
@@ -172,11 +194,14 @@ def curves():
             for m, length in enumerate(t["lengths"])]
 
 
-def run_sizing(gain, bandwidth, load, length=None):
-    """The whole of step 2. Units: V/V, MHz, pF, um."""
+def run_sizing(gain, bandwidth, load, length=None, noise=math.inf):
+    """The whole of step 2. Units: V/V, MHz, pF, um, uV."""
     load_c = load * 1e-12
-    designs = size(gain, bandwidth * 1e6, load_c)
+    designs = size(gain, bandwidth * 1e6, load_c, noise / 1e6)
     if not designs:
+        loud = size(gain, bandwidth * 1e6, load_c)
+        if loud:
+            return {"designs": [], "best_noise": min(d["noise"] for d in loud)}
         return {"designs": [], "best_gain": best_gain(bandwidth * 1e6, load_c)}
     chosen = next((d for d in designs if d["length"] == length), designs[0])
     sim, sweep, _ = simulate_amplifier(chosen["rd"], chosen["vgs"], chosen["each"],

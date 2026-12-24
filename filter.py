@@ -88,14 +88,16 @@ def speed_needed(cutoff, q, cap, gain, allowed):
     return max(high * cutoff, SLOWEST_OPAMP)
 
 
-def design(cutoff, q, cap, load_c, allowed):
-    """The whole filter, or None if no op-amp is fast enough. SI units."""
+def design(cutoff, q, cap, load_c, allowed, noise=math.inf):
+    """The whole filter, or None if no op-amp is fast enough. SI units. `noise` limits the
+    op-amp's own noise."""
     r, c1, c2 = parts(cutoff, q, cap)
     for gain in OPAMP_GAINS:
         speed = speed_needed(cutoff, q, cap, gain, allowed)
         if speed is None:
             continue
-        designs, _ = opamp.size(gain, speed, OPAMP_MARGIN, load_c + c1, OPAMP_GMID)
+        designs, _ = opamp.size(gain, speed, OPAMP_MARGIN, load_c + c1, OPAMP_GMID,
+                                noise=noise)
         if designs:
             return {"r": r, "c1": c1, "c2": c2, "input_c": 0.0, "cutoff": cutoff, "q": q,
                     "half_power": half_power(cutoff, q), "opamp": designs[0],
@@ -183,12 +185,12 @@ def check_targets(cutoff, q, cap, load, within):
     return None
 
 
-def run_filter(cutoff, q, cap, load, within):
-    """The whole of step 4c. Units: MHz, none, pF, pF, percent."""
+def run_filter(cutoff, q, cap, load, within, noise=math.inf):
+    """The whole of step 4c. Units: MHz, none, pF, pF, percent, uV (for the op-amp alone)."""
     f, c, load_c, target = cutoff * 1e6, cap * 1e-12, load * 1e-12, within / 100
     allowed, best, worked, input_c = target * ROOM, None, None, 0.0
     for tries in range(1, TRIES + 1):
-        d = design(f, q, c, load_c, allowed)
+        d = design(f, q, c, load_c, allowed, noise / 1e6)
         if d is None:
             if worked is None:
                 break

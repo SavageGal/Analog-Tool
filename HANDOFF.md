@@ -1,15 +1,15 @@
 # Handoff
 
-Updated for version 0.17.0, 24 December 2026. Update this file with every build.
+Updated for version 0.18.0, 24 December 2026. Update this file with every build.
 
 ## Where things stand
 
 - **Goal:** an efficient Windows app for learning and doing analog circuit design,
   which anyone can download.
-- **Latest build:** 0.17.0 adds a bandgap voltage reference. Since 0.4.0, GitHub tests each version on
+- **Latest build:** 0.18.0 adds a noise limit. Since 0.4.0, GitHub tests each version on
   real Windows and publishes it by itself.
-- **Next:** the voltage reference that Shefalika asked for is done. Ask Shefalika what to build next. Ideas: changing sizes on the
-  cascode op-amp and mirror pages, a filter that uses the cascode op-amp, a noise target.
+- **Next:** the voltage reference and the noise target that Shefalika asked for are done. Ask Shefalika what to build next. Ideas: changing sizes on the
+  cascode op-amp and mirror pages, a filter that uses the cascode op-amp.
 
 | Step | What | State |
 |---|---|---|
@@ -31,6 +31,7 @@ Updated for version 0.17.0, 24 December 2026. Update this file with every build.
 | 13 | Current mirror, simple and cascode | Done, 0.15.0 |
 | 14 | Folded-cascode op-amp | Done, 0.16.0 |
 | 15 | Voltage reference | Done, 0.17.0 |
+| 16 | A limit for the noise | Done, 0.18.0 |
 
 ## How it works
 
@@ -107,7 +108,13 @@ Every sizing page also asks for `/noise`. `noise.py` runs ngspice's noise analys
 noise of each part separately. It divides that by the gain, except for the filter, and adds it up from 10 Hz to
 the top of the design's range. For the filter, that is 100 times the cutoff, at the output. The hand calculation
 simulates each transistor alone for its own thermal and flicker noise, then combines them with the
-textbook formulas. There is no noise target yet. It would need noise columns in the tables.
+textbook formulas.
+
+The noise limit works in two layers. The tables hold each transistor's noise current (`hiss` and `crackle`), so `sizing.noise_total`
+can estimate the noise of every candidate, and the calculators leave out the loud ones. `noise.within` wraps a calculator: it simulates the
+chosen design's noise, and asks for less if it is over the limit. For the filters, `larger_capacitors` raises the smallest capacitor
+or lowers the op-amp's own limit, depending on which part adds too much. The limit is for typical transistors at 27 degrees.
+"Reach the targets everywhere" doesn't check it in the heat.
 
 `designs.py` keeps saved designs in Documents, in "Analog Designs". The app's own folder is no good for
 that, because installing and uninstalling both empty it. A saved design holds only what the user entered, and the

@@ -116,7 +116,7 @@ class Designs(unittest.TestCase):
                 self.assertNotIn("nan", page)
 
     def test_save_and_reopen(self):
-        asked = {**CASES["pair"][0], "offset": 10.0, "length": 3.0, "everywhere": True}
+        asked = {**CASES["pair"][0], "offset": 10.0, "noise": 150.0, "length": 3.0, "everywhere": True}
         self.assertTrue(designs.save("First", "pair", asked))
         self.assertIsNone(designs.save("First", "opamp", CASES["opamp"][0]))    # taken
         self.assertEqual(designs.saved()[0]["tool"], "pair")
@@ -125,7 +125,8 @@ class Designs(unittest.TestCase):
         designs.save("Second", "pair", asked)
         d = next(d for d in designs.saved() if d["name"] == "Second")
         self.assertEqual(d["targets"], CASES["pair"][0])
-        self.assertEqual((d["offset"], d["length"], d["everywhere"]), (10, 3, True))
+        self.assertEqual((d["offset"], d["noise"], d["length"], d["everywhere"]),
+                         (10, 150, 3, True))
 
     def test_other_files_are_left_out(self):
         folder = designs.folder()

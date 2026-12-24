@@ -1,5 +1,12 @@
 # Changes
 
+## 0.18.0
+
+- Set a noise limit on the amplifier, differential pair, op-amp and filter pages, and the app looks for a design that stays within it.
+- If a limit can't be reached, the app says how close it can get, or which load would make it possible.
+- The lists of lengths now show the noise of each design.
+- The noise guide explains why low noise takes larger capacitors, with a new example to work out on paper.
+
 ## 0.17.0
 
 - New page: design a voltage reference. It is a bandgap reference, and gives about 1.2 V that hardly changes with temperature.

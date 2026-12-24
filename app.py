@@ -268,6 +268,11 @@ class Handler(BaseHTTPRequestHandler):
                 extra["offset"] = float(asked["offset"])
                 if not 0 < extra["offset"] < math.inf:
                     raise ValueError
+            quiet = {}                      # the noise limit; noise.py takes care of it
+            if "noise" in asked and self.path.rsplit("/", 1)[1] in noise.GROUPS:
+                quiet["noise"] = float(asked["noise"])
+                if not 0 < quiet["noise"] < math.inf:
+                    raise ValueError
         except (ValueError, KeyError, TypeError):
             return self.reply({"error": "Every value must be a number greater than zero."})
         problem = check(*values)
@@ -275,6 +280,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({"error": problem})
         try:
             tool = self.path.rsplit("/", 1)[1]
+            if quiet:
+                run = noise.within(tool, run, quiet["noise"])
             with one_at_a_time:
                 if asked.get("everywhere") is True and corners.TARGETS.get(tool):
                     with one_sweep:
@@ -284,11 +291,13 @@ class Handler(BaseHTTPRequestHandler):
                     result = run(*values, **extra)
                 if tool == "design" or result.get("chosen"):
                     result["number"] = secrets.token_hex(4)
+                    heard = result.pop("heard", None)
                     latest[tool] = {
                         "number": result["number"], "sim": result["sim"],
-                        "checks": {"everywhere": {"rows": result["rows"]}}
-                        if "rows" in result else {},
-                        "asked": {**dict(zip(names, values)), **extra,
+                        "checks": {
+                            **({"everywhere": {"rows": result["rows"]}} if "rows" in result else {}),
+                            **({"noise": heard} if heard else {})},
+                        "asked": {**dict(zip(names, values)), **extra, **quiet,
                                   "everywhere": asked.get("everywhere") is True},
                         "design": result.get("chosen") or {
                             "rd": result["hand"]["rd"], "vgs": result["hand"]["vgs"],

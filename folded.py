@@ -26,10 +26,10 @@ from functools import lru_cache
 import diffpair
 import opamp
 from amplifier import MODEL, NFET, PFET, PMODEL, VDD, SpiceError, corner, run_spice
-from diffpair import (MARGIN, SIGMAS, TAIL_GMID, TAIL_LENGTH, fit_width, operating_point,
+from diffpair import (MARGIN, SIGMAS, TAIL_GMID, TAIL_LENGTH, fit_width, misfit, operating_point,
                       phase_margin, round_up)
 from make_table import ROOM, VCM
-from sizing import table
+from sizing import noise_total, table
 
 STACK = 1.2                     # current in a stack, compared with one side of the pair. More
                                 # than 1, so that a fast input never starves it
@@ -54,7 +54,8 @@ def fitted_near(job, length_index, current, gmid):
     if not point:
         return None
     scale = current / near
-    return {k: v * scale if k in ("id", "gm", "gds", "cdd", "cgg", "match", "gmb", "width")
+    return {k: v * scale if k in ("id", "gm", "gds", "cdd", "cgg", "match", "gmb", "width",
+                                      "hiss", "crackle")
             else v for k, v in point.items()}
 
 
@@ -89,6 +90,8 @@ def numbers(parts, load_c, speed):
             "above": 1 / above, "below": 1 / below, "added": added, "through": through, "fold_speed": fold,
             "mirror_speed": mirror, "pair_speed": pair_speed, "phase": phase,
             "needed": 2 * math.pi * speed * (load_c + added) / abs(way),
+            "noise": noise_total(pair["gm"], speed, [(2, pair, NFET), (2, up, PFET),
+                                                     (2, down, NFET)]),
             "offset": math.sqrt(2 / pair["match"] + 2 * ratio_up ** 2 / up["match"]
                                 + 2 * ratio_down ** 2 / down["match"])}
 
@@ -201,7 +204,7 @@ def helper_at(job, current, voltage):
     return best if best and abs(best["vgs"] - voltage) < 0.05 else None
 
 
-def size(gain, speed, margin, load_c, gmid, offset=math.inf):
+def size(gain, speed, margin, load_c, gmid, offset=math.inf, noise=math.inf):
     """Every pair length that can do the job, smallest first, and the nearest misses."""
     done, misses = [], []
     for n_pair in range(len(table("pair")["lengths"])):
@@ -218,7 +221,7 @@ def size(gain, speed, margin, load_c, gmid, offset=math.inf):
                             start = d["current"]
                             if d["phase"] < margin + EXTRA_PHASE:
                                 continue
-                            if d["gain"] >= gain * MARGIN and SIGMAS * d["offset"] <= offset:
+                            if d["gain"] >= gain * MARGIN and misfit(d, offset, noise) <= 1:
                                 good.append(d)
                             else:
                                 misses.append(d)
@@ -340,12 +343,13 @@ quit
 check_targets = opamp.check_targets
 
 
-def run_folded(gain, speed, load, margin, gmid, length=None, offset=math.inf):
-    """The whole of step 14. Units: V/V, MHz, pF, degrees, per volt, um, mV."""
-    load_c = load * 1e-12
-    designs, fast = size(gain, speed * 1e6, margin, load_c, gmid, offset / 1e3 / MARGIN)
+def run_folded(gain, speed, load, margin, gmid, length=None, offset=math.inf,
+               noise=math.inf):
+    """The whole of step 14. Units: V/V, MHz, pF, degrees, per volt, um, mV, uV."""
+    load_c, limits = load * 1e-12, (offset / 1e3 / MARGIN, noise / 1e6)
+    designs, fast = size(gain, speed * 1e6, margin, load_c, gmid, *limits)
     if not designs:
-        return diffpair.out_of_reach(gain, fast)
+        return diffpair.out_of_reach(gain, fast, *limits)
     chosen = next((d for d in designs if d["length"] == length), designs[0])
     sim, response, step = simulate(chosen, load_c)
     return {"designs": designs, "chosen": chosen, "sim": sim, "response": response,

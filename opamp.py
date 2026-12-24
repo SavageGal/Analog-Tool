@@ -22,9 +22,9 @@ import sys
 import diffpair
 from amplifier import MODEL, NFET, PFET, PMODEL, VDD, SpiceError, corner, run_spice
 from diffpair import (MARGIN, MIRROR_VSGS, SIGMAS, TAIL_GMID, TAIL_LENGTH, fit_width,
-                      operating_point, phase_margin)
+                      misfit, operating_point, phase_margin)
 from make_table import VCM
-from sizing import MAX_WIDTH, table
+from sizing import KT4, MAX_WIDTH, table
 
 EXTRA_PHASE = 2                 # degrees to aim above the target
 CAP_STEPS = 20                  # how many compensation capacitors to try
@@ -111,6 +111,7 @@ def evaluate(length_index, gmid, speed, margin, load_c, cap, mirror_index, vsg,
             "gain": first["gain"] * gain2,
             "hot_gain": first["hot_gain"] * hot_driver(mirror_index, driver, source, second),
             "speed": speed, "aim": speed * delay,
+            "noise": diffpair.noise(first["pair"], mirror, speed),
             "driver": driver, "source": source, "second_current": second,
             "supply_current": supply, "cap": cap, "resistor": 1 / driver["gm"],
             "gate_cap": gate, "out_cap": out, "phase_spare": spare, "lag": lag,
@@ -125,12 +126,15 @@ def hot_driver(mirror_index, driver, source, current):
     return hot["gm"] / (hot["gds"] + source["gds"]) if hot else 0.0
 
 
-def cheapest(length_index, gmid, speed, margin, load_c, gain, hot_gain, offset):
+def cheapest(length_index, gmid, speed, margin, load_c, gain, hot_gain, offset, noise):
     """Try mirrors and capacitors, and keep the design that needs the least current.
 
     If nothing does it all, returns the one that comes closest.
     """
     low, high = max(load_c * 0.03, SMALLEST_CAP), max(load_c * 3, SMALLEST_CAP * 100)
+    if noise < math.inf:            # the capacitor sets the noise: it falls as 1 / sqrt(cap)
+        low = max(low, KT4 / (math.pi * noise ** 2))
+        high = max(high, low * 20)
     caps = [float(f"{low * (high / low) ** (n / (CAP_STEPS - 1)):.3g}")
             for n in range(CAP_STEPS)]
     good, rest, most = [], [], 1.0                  # `most` is in amps
@@ -144,17 +148,21 @@ def cheapest(length_index, gmid, speed, margin, load_c, gain, hot_gain, offset):
                     tried[n] = evaluate(length_index, gmid, speed, margin, load_c, caps[n],
                                         mirror_index, vsg, last)
                     last = tried[n] or last
-                return tried[n]["supply_current"] if tried[n] else math.inf
+                d = tried[n]
+                return d["supply_current"] if d and d["noise"] <= noise else math.inf
 
             # The current has one lowest point, so look near the best of a few
             best = min(range(1, CAP_STEPS, 3), key=current)
-            if current(best) > most * 1.1:              # it won't catch up
+            if current(best) == math.inf:
+                best = CAP_STEPS - 1                    # the quietest
+            elif current(best) > most * 1.1:            # it won't catch up
                 continue
-            best = min((n for n in range(best - 2, best + 3) if 0 <= n < CAP_STEPS),
-                       key=current)
+            for n in range(best - 2, best + 3):
+                if 0 <= n < CAP_STEPS:
+                    current(n)
             for d in filter(None, tried.values()):
                 if d["gain"] >= gain and d["hot_gain"] >= hot_gain \
-                        and SIGMAS * d["offset"] <= offset:
+                        and misfit(d, offset, noise) <= 1:
                     good.append(d)
                     most = min(most, d["supply_current"])
                 else:
@@ -162,25 +170,25 @@ def cheapest(length_index, gmid, speed, margin, load_c, gain, hot_gain, offset):
     if good:
         return min(good, key=lambda d: d["supply_current"])
     enough = [d for d in rest if d["gain"] >= gain]
-    fits = [d for d in enough if SIGMAS * d["offset"] <= offset]
+    fits = [d for d in enough if misfit(d, offset, noise) <= 1]
     if fits:                                        # only the hot gain is too low
         return max(fits, key=lambda d: d["hot_gain"])
     if enough:
-        return min(enough, key=lambda d: d["offset"])
+        return min(enough, key=lambda d: misfit(d, offset, noise))
     return max(rest, key=lambda d: d["gain"], default=None)
 
 
-def size(gain, speed, margin, load_c, gmid, hot=False, offset=math.inf):
-    """Every length that can do the job, lowest current first. `offset` is in volts.
+def size(gain, speed, margin, load_c, gmid, hot=False, offset=math.inf, noise=math.inf):
+    """Every length that can do the job, lowest current first. The limits are in volts.
 
     With `hot`, the ones that keep the gain in the worst case come before the others.
     """
     fast = [cheapest(n, gmid, speed * MARGIN, margin, load_c, gain * MARGIN,
-                     gain if hot else 0, offset)
+                     gain if hot else 0, offset, noise)
             for n in range(len(table("pair")["lengths"]))]
     fast = [d for d in fast if d]
     return sorted((d for d in fast if d["gain"] >= gain * MARGIN
-                   and SIGMAS * d["offset"] <= offset),
+                   and misfit(d, offset, noise) <= 1),
                   key=lambda d: (hot and d["hot_gain"] < gain, d["supply_current"])), fast
 
 
@@ -301,12 +309,12 @@ def check_targets(gain, speed, load, margin, gmid):
 
 
 def run_opamp(gain, speed, load, margin, gmid, length=None, hot=False,
-              offset=math.inf):
-    """The whole of step 4b. Units: V/V, MHz, pF, degrees, per volt, um, mV."""
-    load_c = load * 1e-12
-    designs, fast = size(gain, speed * 1e6, margin, load_c, gmid, hot, offset / 1e3 / MARGIN)
+              offset=math.inf, noise=math.inf):
+    """The whole of step 4b. Units: V/V, MHz, pF, degrees, per volt, um, mV, uV."""
+    load_c, limits = load * 1e-12, (offset / 1e3 / MARGIN, noise / 1e6)
+    designs, fast = size(gain, speed * 1e6, margin, load_c, gmid, hot, *limits)
     if not designs:
-        return diffpair.out_of_reach(gain, fast)
+        return diffpair.out_of_reach(gain, fast, *limits)
     chosen = next((d for d in designs if d["length"] == length), designs[0])
     sim, response, step = simulate(chosen, load_c)
     return {"designs": designs, "chosen": chosen, "sim": sim, "response": response,
