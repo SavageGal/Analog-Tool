@@ -88,6 +88,7 @@ td:first-child { font: inherit; white-space: normal; }
 .problem pre { white-space: pre-wrap; max-height: 160px; overflow: auto; font-size: 12px; }
 .stale { opacity: .45; }
 
+.plots > section { min-width: 0; overflow-x: auto; }
 .plots { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 36px; }
 .plot svg { display: block; width: 100%; height: auto; margin-top: 6px; }
 .plot text { font: 12px "Segoe UI", system-ui, sans-serif; fill: var(--soft); }
@@ -122,12 +123,13 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
 <body>
 <main>
   <header>
-    <h1>Common-source amplifier</h1>
-    <p>One transistor, one resistor, 1.8 V supply.</p>
+    <h1 id="title">Common-source amplifier</h1>
+    <p id="about">One transistor, one resistor, 1.8 V supply.</p>
   </header>
   <nav role="tablist" aria-label="Tools">
-    <button type="button" role="tab" id="tab-size" aria-controls="view-size" aria-selected="true">Size it from a target</button>
-    <button type="button" role="tab" id="tab-hand" aria-controls="view-hand" aria-selected="false" tabindex="-1">Check it by hand</button>
+    <button type="button" role="tab" id="tab-size" aria-controls="view-size" aria-selected="true">Size an amplifier</button>
+    <button type="button" role="tab" id="tab-hand" aria-controls="view-hand" aria-selected="false" tabindex="-1">Check an amplifier by hand</button>
+    <button type="button" role="tab" id="tab-pair" aria-controls="view-pair" aria-selected="false" tabindex="-1">Size a differential pair</button>
   </nav>
 
   <div id="view-size" role="tabpanel" aria-labelledby="tab-size">
@@ -233,8 +235,85 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
 
   </div>
 
-  <footer>The transistor is the 1.8 V NMOS from SKY130, a free 130 nm chip process. For the hand
-    calculation, its threshold voltage V<sub>t</sub>, strength k′ and slope λ are measured by simulating it
+  <div id="view-pair" role="tabpanel" aria-labelledby="tab-pair" hidden>
+  <div class="problem" role="alert" hidden></div>
+  <div class="bench">
+    <form autocomplete="off">
+      <label>Gain, at least
+        <span class="field"><input id="p-gain" inputmode="decimal" value="40"><span>×</span></span></label>
+      <label>Speed, where gain falls to 1
+        <span class="field"><input id="p-speed" inputmode="decimal" value="10"><span>MHz</span></span></label>
+      <label>Load capacitor
+        <span class="field"><input id="p-load" inputmode="decimal" value="1"><span>pF</span></span></label>
+      <label>Pair’s g<sub>m</sub>/I<sub>D</sub>, 8 to 22
+        <span class="field"><input id="p-gmid" inputmode="decimal" value="15"><span>per volt</span></span></label>
+      <div class="try">
+        <h2>Try these</h2>
+        <button type="button" data-set="40,10,1,15">Starting design</button>
+        <button type="button" data-set="40,10,1,21">Same, less current</button>
+        <button type="button" data-set="120,1,1,15">High gain</button>
+        <button type="button" data-set="20,200,1,12">High speed</button>
+        <button type="button" data-set="100,200,1,12">High gain and high speed</button>
+      </div>
+    </form>
+    <div class="schematic live"><svg viewBox="-45 0 490 480" role="img" aria-label="Differential pair circuit, with a current-mirror load and a tail current source">
+      <g class="wire">
+        <path d="M100 50H300M120 50V92H148M148 82V148M148 138H120V232H100M100 222V288M100 278H120V310H280V278H300M300 222V288M300 232H280V138H252M252 82V148M252 92H280V50"/>
+        <path d="M160 88V142M240 88V142M160 115H240M200 115V170H120M88 228V282M88 255H50M312 228V282M312 255H350M280 190H330"/>
+        <path d="M200 310V342H172M172 332V398M172 388H200V430M180 430H220M188 437H212M195 444H205M160 338V392M160 365H120"/>
+        <path d="M132 87l12 5-12 5M268 87l-12 5 12 5M106 273l12 5-12 5M294 273l-12 5 12 5M184 383l12 5-12 5"/>
+      </g>
+      <g fill="#18241d"><circle cx="120" cy="170" r="4"/><circle cx="200" cy="115" r="4"/><circle cx="280" cy="190" r="4"/><circle cx="200" cy="310" r="4"/></g>
+      <g fill="#e9f1e4" stroke="#18241d" stroke-width="2.2"><circle cx="46" cy="255" r="5"/><circle cx="354" cy="255" r="5"/><circle cx="335" cy="190" r="5"/><circle cx="115" cy="365" r="5"/></g>
+      <text x="200" y="36" text-anchor="middle">Supply <tspan class="value">1.8 V</tspan></text>
+      <text x="104" y="104" text-anchor="end">Mirror, each</text><text x="104" y="126" text-anchor="end" class="value" id="p-mirror"></text>
+      <text x="350" y="172">Output</text><text x="350" y="194" class="value" id="p-out"></text><text x="350" y="213" id="p-cl"></text>
+      <text x="46" y="240" text-anchor="middle">Input +</text><text x="354" y="240" text-anchor="middle">Input −</text>
+      <text x="322" y="304">Inputs rest at 1.1 V</text>
+      <text x="88" y="314" text-anchor="end">Pair, each</text><text x="88" y="336" text-anchor="end" class="value" id="p-pair"></text>
+      <text x="104" y="362" text-anchor="end">Reference</text><text x="104" y="384" text-anchor="end" class="value" id="p-ref"></text>
+      <text x="216" y="346">Tail current</text><text x="216" y="368" class="value" id="p-current"></text>
+      <text x="216" y="394">Tail width / length</text><text x="216" y="416" class="value" id="p-tail"></text>
+      <text x="200" y="468" text-anchor="middle">Sized from your target</text>
+    </svg></div>
+    <section class="results live">
+      <h2>Does it reach the target?</h2>
+      <table>
+        <thead><tr><th scope="col">Result</th><th scope="col">Target</th>
+          <th scope="col"><i class="key sim"></i>Simulated</th><th scope="col"></th></tr></thead>
+        <tbody id="p-rows"></tbody>
+      </table>
+      <p class="verdict" id="p-verdict" aria-live="polite"></p>
+    </section>
+  </div>
+  <div class="plots live">
+    <section><h2>Every length that works</h2>
+      <p class="legend">Smallest design first. Choose a row to use it instead. The pair and mirror share this length.</p>
+      <table class="pick"><thead><tr><th scope="col">Length</th><th scope="col">Pair width</th>
+        <th scope="col">Mirror width</th><th scope="col">Gate area</th><th scope="col">Tail current</th><th scope="col">Gain</th></tr></thead>
+        <tbody id="p-lengths"></tbody></table></section>
+    <section class="plot"><h2>Different signals get through, shared ones don’t</h2>
+      <p class="legend"><span><i class="key sim"></i>Difference between inputs</span><span><i class="key" style="background:#18241d"></i>Same on both inputs</span></p>
+      <div id="reject-plot"></div><p class="readout" id="reject-read"></p></section>
+    <section class="plot"><h2>How the tail current is shared</h2>
+      <p class="legend"><span><i class="key sim"></i>+ side</span><span><i class="key" style="background:#18241d"></i>− side</span><span>Output held at 1.2 V</span></p>
+      <div id="share-plot"></div><p class="readout" id="share-read"></p></section>
+    <section><h2>Does every transistor have room to work?</h2>
+      <p class="legend">To act as a good current source, a transistor needs more voltage across it than its minimum.</p>
+      <table><thead><tr><th scope="col">Transistor</th><th scope="col">Needs</th><th scope="col"><i class="key sim"></i>Has</th><th scope="col"></th></tr></thead>
+        <tbody id="p-room"></tbody></table></section>
+  </div>
+  <section class="working live">
+    <h2>How the sizes were found</h2>
+    <p>The pair shares one tail current. Raise one input and current moves from one side to the other. The
+      mirror copies the left side’s current to the right, so both halves of the change reach the output.
+      When both inputs move together, the tail current stays put and the output barely changes.</p>
+    <ol id="p-steps"></ol>
+  </section>
+  </div>
+
+  <footer>The transistors are 1.8 V devices from SKY130, a free 130 nm chip process. The mirror uses the low-threshold PMOS. For the hand
+    calculation, the NMOS’s threshold voltage V<sub>t</sub>, strength k′ and slope λ are measured by simulating it
     alone, at gate voltages of 0.75 to 0.90 V. Wiring capacitance isn't included. Simulations run on your computer with ngspice. This is a learning
     tool, so check designs with full process data before building anything.</footer>
 </main>
@@ -406,14 +485,16 @@ const X = t => L + t * (W - L - R), Y = t => H - B - t * (H - T - B);
 const HAND = "#f47230", SIM = "#257de0", INK = "#18241d";
 const path = (pts, color, dash = "") => `<path stroke="${color}" stroke-dasharray="${dash}" d="M${pts.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L")}"/>`;
 
+let frames = 0;
 function frame(xt, yt, xlabel, ylabel, body) {
+  const clip = "clip" + ++frames;
   return `<svg viewBox="0 0 ${W} ${H}" tabindex="0" role="img" aria-label="${ylabel} against ${xlabel}">
-    <clipPath id="c-${xlabel[0]}${ylabel[0]}"><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}"/></clipPath>` +
+    <clipPath id="${clip}"><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}"/></clipPath>` +
     xt.map(([t, s]) => `<line class="grid" x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${H - B}"/><text x="${X(t)}" y="${H - B + 16}" text-anchor="middle">${s}</text>`).join("") +
     yt.map(([t, s, z]) => `<line class="${z ? "zero" : "grid"}" x1="${L}" x2="${W - R}" y1="${Y(t)}" y2="${Y(t)}"/><text x="${L - 7}" y="${Y(t) + 4}" text-anchor="end">${s}</text>`).join("") +
     `<text x="${X(.5)}" y="${H - 5}" text-anchor="middle">${xlabel}</text>
     <text transform="translate(12 ${Y(.5)}) rotate(-90)" text-anchor="middle">${ylabel}</text>
-    <g clip-path="url(#c-${xlabel[0]}${ylabel[0]})">${body}</g>
+    <g clip-path="url(#${clip})">${body}</g>
     <line class="cursor" y1="${T}" y2="${H - B}" stroke="${INK}" stroke-dasharray="3 3" visibility="hidden"/></svg>`;
 }
 
@@ -477,6 +558,101 @@ function wavePlot(d) {
     "Point at the plot to read values.");
 }
 
+/* ---------- the differential pair ---------- */
+const across = t => (t.copies > 1 ? `${t.copies} × ` : "") + digits(t.each);
+function showPair(d, asked) {
+  if (!d.designs.length)
+    return d.best_gain === null
+      ? "This circuit can’t be that fast into that load. Lower the speed or the load, or lower gm/ID."
+      : `No length reaches that gain at this speed. The most it can give is about ${digits(d.best_gain)}×. Longer transistors give more gain but slow the mirror down, so lower the gain or the speed.`;
+  const c = d.chosen, s = d.sim, um = (t, l) => `${across(t)} / ${l} µm`;
+  $("p-mirror").textContent = um(c.mirror, c.length);
+  $("p-pair").textContent = um(c.pair, c.length);
+  $("p-tail").textContent = um(c.tail, 1);
+  $("p-current").textContent = unit(s.tail_current, "A");
+  $("p-ref").textContent = unit(c.tail_current, "A");
+  $("p-out").textContent = digits(s.vout) + " V";
+  $("p-cl").textContent = `into ${unit(asked.load * 1e-12, "F")}`;
+
+  const row = (name, want, got, f) => {
+    const short = got === null ? null : (1 - got / want) * 100;
+    const say = short === null ? "–" : short > 1 ? `${digits(short, 2)}% short` : "Reached";
+    return `<tr><td>${name}</td><td>${f(want)}</td><td>${f(got)}</td><td class="${say === "Reached" ? "met" : "far"}">${say}</td></tr>`;
+  };
+  const fact = (name, value) => `<tr><td>${name}</td><td></td><td>${value}</td><td></td></tr>`;
+  $("p-rows").innerHTML = row("Voltage gain", asked.gain, s.gain, x => digits(x) + "×") +
+    row("Speed, where gain is 1", asked.speed * 1e6, s.speed, x => unit(x, "Hz")) +
+    fact("Phase margin", s.phase_margin === null ? "–" : `${Math.round(s.phase_margin)}°`) +
+    fact("Prefers differences by", `${Number(s.rejection.toPrecision(2)).toLocaleString("en-US")}×`) +
+    fact("Power, with reference", unit((s.tail_current + c.tail_current) * 1.8, "W"));
+  $("p-verdict").textContent = pairVerdict(c, s, asked);
+
+  $("p-lengths").innerHTML = d.designs.map(q => `<tr class="${q.length === c.length ? "on" : ""}">
+    <td><label><input type="radio" name="pair-length" value="${q.length}" ${q.length === c.length ? "checked" : ""}>${q.length} µm</label></td>
+    <td>${digits(q.pair.width)} µm</td><td>${digits(q.mirror.width)} µm</td><td>${digits(q.area)} µm²</td>
+    <td>${unit(q.tail_current, "A")}</td><td>${digits(q.gain)}×</td></tr>`).join("");
+  $("p-room").innerHTML = [["Pair", "m2"], ["Mirror", "m4"], ["Tail", "m5"]].map(([name, m]) => {
+    const { vds, vdsat } = s.devices[m], fine = vds > vdsat * 1.2;
+    return `<tr><td>${name}</td><td>${unit(vdsat, "V")}</td><td>${unit(vds, "V")}</td><td class="${fine ? "met" : "far"}">${fine ? "Enough" : "Too little"}</td></tr>`;
+  }).join("");
+  pairSteps(c, asked);
+  rejectPlot(d);
+  sharePlot(d);
+}
+
+function pairVerdict(c, s, asked) {
+  if (c.speed > 0.35 * c.mirror_speed) return "The mirror is close to its speed limit, so the pair spends extra current to make up for it. A shorter length would help, if the gain allows it.";
+  if (c.pair.width <= 0.42) return "The pair is at the narrowest width allowed. Transistors this small don’t match each other well on a real chip, so a designer would make them larger.";
+  if (c.added > 0.3 * asked.load * 1e-12) return "The transistors’ own capacitance is a large part of the load here. Asking for more speed will soon cost much more current.";
+  if (c.gmid > 18) return "The pair runs in weak inversion. That saves current, but the transistors are wide. Lower gm/ID to shrink them.";
+  if (c.gmid < 11) return "The pair runs in strong inversion. Its transistors are small, but they need more current for the same speed. Raise gm/ID to save power.";
+  return "The pair runs in moderate inversion, a good balance between small size and low current.";
+}
+
+function pairSteps(c, asked) {
+  const { pair, mirror, tail } = c, side = unit(c.current, "A"), gn = pair.gds / pair.id, gp = mirror.gds / mirror.id;
+  const slow = c.loss > 1.005;
+  $("p-steps").innerHTML = [
+    ["Speed decides g<sub>m</sub>", "The pair’s signal current has to charge the load, plus the transistors’ own capacitance. The app aims 7% above your target, because the real tail current comes out slightly low." + (slow ? " The mirror passes on slightly less signal than it gets, so g<sub>m</sub> goes up to make up for it." : ""),
+      `g<sub>m</sub> = 2π × ${unit(c.speed, "Hz")} × (${unit(asked.load * 1e-12, "F")} + ${unit(c.added, "F")})${slow ? ` × ${digits(c.loss)}` : ""} = <b>${unit(c.gm, "S")}</b>`],
+    ["g<sub>m</sub>/I<sub>D</sub> decides the current", "You choose how hard to drive the pair. The tail carries the current of both sides.",
+      `I<sub>D</sub> = ${unit(c.gm, "S")} / ${digits(c.gmid)} per volt = ${side}<br>Tail = 2 × ${side} = <b>${unit(c.tail_current, "A")}</b>`],
+    ["Gain decides the length", "Some signal current leaks through the pair’s and mirror’s own resistance. Longer transistors leak less, so they give more gain.",
+      `A = (g<sub>m</sub>/I<sub>D</sub>) / (pair g<sub>ds</sub>/I<sub>D</sub> + mirror g<sub>ds</sub>/I<sub>D</sub>)<br>= ${digits(c.gmid)} / (${digits(gn)} + ${digits(gp)}) = <b>${digits(c.gain)}×</b>`],
+    ["Current and g<sub>m</sub>/I<sub>D</sub> decide the pair’s width", "The table says how much current each micrometre carries, as in the one-transistor amplifier.",
+      `W = ${side} / ${unit(pair.id / pair.width, "A")} per µm = <b>${digits(pair.width)} µm</b> each`],
+    ["Voltage decides the mirror’s width", "The mirror takes about 0.6 V from the supply. That leaves the output at 1.2 V, with room for the pair below it.",
+      `W = ${side} / ${unit(mirror.id / mirror.width, "A")} per µm = <b>${digits(mirror.width)} µm</b> each`],
+    ["The tail gets what is left", "The inputs rest at 1.1 V and the pair uses V<sub>GS</sub> of that. The tail transistor is wide enough to work with the rest.",
+      `1.1 V − ${digits(pair.vgs)} V = ${digits(c.tail_voltage)} V for the tail<br>W = <b>${digits(tail.width)} µm</b>, 1 µm long`]
+  ].map(([t, why, sum]) => `<li><div><strong>${t}</strong><br>${why}</div><div class="sum">${sum}</div></li>`).join("");
+}
+
+function rejectPlot(d) {
+  const f = d.diff.map(p => p[0]), a = d.diff.map(p => p[1]), b = d.common.map(p => p[1]);
+  const lo = -5, hi = 3, x = v => X((Math.log10(v) - 2) / 8), y = v => Y((Math.log10(v) - lo) / (hi - lo));
+  const names = ["100 Hz", "10 kHz", "1 MHz", "100 MHz", "10 GHz"];
+  $("reject-plot").innerHTML = frame(names.map((n, i) => [i / 4, n]),
+    [-5, -4, -3, -2, -1, 0, 1, 2, 3].map(n => [(n - lo) / (hi - lo), n < -3 ? "10" + { 4: "⁻⁴", 5: "⁻⁵" }[-n] : String(10 ** n), n === 0]), "Frequency", "Gain",
+    path(f.map((v, i) => [x(v), y(b[i])]), INK) + path(f.map((v, i) => [x(v), y(a[i])]), SIM));
+  hover($("reject-plot"), $("reject-read"), f.length, i => x(f[i]),
+    i => `${unit(f[i], "Hz")}: ${digits(a[i])}× for a difference, ${digits(b[i])}× for a shared signal`,
+    "Point at the plot to read values.");
+}
+
+function sharePlot(d) {
+  const v = d.sweep.map(p => p[0] * 1e3), l = d.sweep.map(p => p[1] * 1e6), r = d.sweep.map(p => p[2] * 1e6);
+  const most = Math.max(...l, ...r), power = 10 ** Math.floor(Math.log10(most));
+  const step = [0.25, 0.5, 1, 2, 2.5].map(n => n * power).find(n => 5 * n >= most * 1.02) || 5 * power;
+  const small = 5 * step < 1, x = n => X((n + 300) / 600), y = n => Y(n / (5 * step));
+  $("share-plot").innerHTML = frame([-300, -200, -100, 0, 100, 200, 300].map(n => [(n + 300) / 600, String(n).replace("-", "−")]),
+    [0, 1, 2, 3, 4, 5].map(n => [n / 5, String(+(n * step * (small ? 1000 : 1)).toPrecision(3))]), "Difference between the inputs, mV", small ? "Current, nA" : "Current, µA",
+    path(v.map((q, i) => [x(q), y(r[i])]), INK) + path(v.map((q, i) => [x(q), y(l[i])]), SIM));
+  hover($("share-plot"), $("share-read"), v.length, i => x(v[i]),
+    i => `${Math.round(v[i])} mV: ${unit(l[i] * 1e-6, "A")} on the + side, ${unit(r[i] * 1e-6, "A")} on the − side`.replace(/^-/, "−"),
+    "Point at the plot to read values.");
+}
+
 /* ---------- asking for a simulation ---------- */
 function page(id, address, fields, draw) {
   const view = $(id), box = view.querySelector(".problem");
@@ -526,30 +702,41 @@ function page(id, address, fields, draw) {
 const sizing = page("view-size", "size", { gain: "t-gain", bandwidth: "t-bandwidth", load: "t-load" }, showSize);
 const byHand = page("view-hand", "design", { current: "current", width: "width", length: "length", load: "load" }, show);
 
-$("z-lengths").addEventListener("change", e => sizing.also({ length: Number(e.target.value) }));
-$("z-lengths").addEventListener("click", e => {
-  const input = e.target.closest("tr").querySelector("input");
-  if (!e.target.closest("label") && !input.checked) { input.checked = true; sizing.also({ length: Number(input.value) }); }
-});
+const pairs = page("view-pair", "pair", { gain: "p-gain", speed: "p-speed", load: "p-load", gmid: "p-gmid" }, showPair);
 
-let handSeen = false;
+for (const [table, tool] of [["z-lengths", sizing], ["p-lengths", pairs]]) {
+  $(table).addEventListener("change", e => tool.also({ length: Number(e.target.value) }));
+  $(table).addEventListener("click", e => {
+    const input = e.target.closest("tr").querySelector("input");
+    if (!e.target.closest("label") && !input.checked) { input.checked = true; tool.also({ length: Number(input.value) }); }
+  });
+}
+
+const AMPLIFIER = ["Common-source amplifier", "One transistor, one resistor, 1.8 V supply."];
+const TABS = { size: [sizing, ...AMPLIFIER], hand: [byHand, ...AMPLIFIER],
+  pair: [pairs, "Differential pair", "Amplifies the difference between two inputs. 1.8 V supply."] };
+const names = Object.keys(TABS), seen = new Set(["size"]);
 function open(name) {
-  for (const n of ["size", "hand"]) {
+  for (const n of names) {
     $("view-" + n).hidden = n !== name;
     $("tab-" + n).setAttribute("aria-selected", n === name);
     $("tab-" + n).tabIndex = n === name ? 0 : -1;
   }
-  if (name === "hand" && !handSeen) byHand.run();
-  handSeen ||= name === "hand";
+  const [tool, title, about] = TABS[name];
+  $("title").textContent = title;
+  $("about").textContent = about;
+  if (!seen.has(name)) tool.run();             // the first look at a tab starts it
+  seen.add(name);
 }
-for (const n of ["size", "hand"]) {
+names.forEach((n, i) => {
   $("tab-" + n).addEventListener("click", () => open(n));
   $("tab-" + n).addEventListener("keydown", e => {
-    if (e.key === "ArrowLeft" || e.key === "ArrowRight") { const o = n === "size" ? "hand" : "size"; open(o); $("tab-" + o).focus(); }
+    const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (by) { const o = names[(i + by + names.length) % names.length]; open(o); $("tab-" + o).focus(); }
   });
-}
+});
 $("to-hand").addEventListener("click", () => {
-  handSeen = true; open("hand"); scrollTo(0, 0);
+  seen.add("hand"); open("hand"); scrollTo(0, 0);
   byHand.set([+(sized.current * 1e6).toPrecision(4), +sized.width.toFixed(2), sized.length, $("t-load").value]);
 });
 new EventSource("alive");                      // tells the app this window is open

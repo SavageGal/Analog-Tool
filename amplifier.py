@@ -25,6 +25,8 @@ OUT = HERE / "output"
 VDD = 1.8            # supply voltage, V
 MODEL = '.include "../models/nfet_01v8.spice"'
 NFET = "sky130_fd_pr__nfet_01v8"
+PMODEL = '.include "../models/pfet_01v8_lvt.spice"'
+PFET = "sky130_fd_pr__pfet_01v8_lvt"      # low threshold, to leave voltage headroom
 
 
 class SpiceError(Exception):

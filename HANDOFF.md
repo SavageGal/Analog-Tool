@@ -1,22 +1,23 @@
 # Handoff
 
-Updated for version 0.2.0, 24 December 2026. Update this file with every build.
+Updated for version 0.3.0, 24 December 2026. Update this file with every build.
 
 ## Where things stand
 
 - **Goal:** an efficient Windows app for learning and doing analog circuit design,
   which anyone can download.
-- **Latest build:** 0.2.0 adds the sizing calculator. It was tested with Wine, not yet
-  on a real Windows PC. Version 0.1.1 was confirmed on one.
-- **Next:** step 4, starting with the differential pair. It needs a PMOS transistor
-  from SKY130 for the load, with its own table.
+- **Latest build:** 0.3.0 adds the differential pair. It was tested with Wine, not yet
+  on a real Windows PC. Version 0.2.0 is published on GitHub.
+- **Next:** the two-stage op-amp. The differential pair is its first stage.
 
 | Step | What | State |
 |---|---|---|
 | 1 | Simulate one amplifier and compare it with the hand calculation | Done, 0.1.1 |
 | 2 | Turn a target (gain, bandwidth, load) into a transistor size | Done, 0.2.0 |
 | 3 | Show the target against the simulated result | Done as part of step 2, 0.2.0 |
-| 4 | Add circuits: differential pair, two-stage op-amp, active filter | Planned |
+| 4a | Differential pair | Done, 0.3.0 |
+| 4b | Two-stage op-amp | Planned |
+| 4c | Active filter | Planned |
 
 ## How it works
 
@@ -29,6 +30,12 @@ simulating 170 transistor sizes with the drain at 0.9 V. For each length it find
 narrowest transistor that reaches both targets, then simulates the chosen one. It aims
 2% high, and drops that margin when nothing else fits. Transistors wider than 50 um
 are split into equal copies.
+
+For the differential pair, `diffpair.py` reads two more tables. `pair_table.json` is the
+NMOS with its gate at 1.1 V and its source raised, which includes the body effect.
+`mirror_table.json` is the PMOS with its gate tied to its drain. The user picks the
+pair's gm/ID, the speed sets the current, and every length that reaches the gain is
+offered. The mirror is sized to drop 0.6 V, so the output sits at 1.2 V.
 
 The app itself uses only Python's standard library. Keep it that way if you can,
 because every added package has to be bundled into the installer.
@@ -43,11 +50,13 @@ because every added package has to be bundled into the installer.
 
 ## Testing
 
-Run `python test_sizing.py` first. It sizes 25 random targets and simulates each one.
+Run `python test_sizing.py` and `python test_diffpair.py` first. Each sizes 25 random
+targets and simulates every one.
 
 Then install the build. On the sizing page, the first design should be 9.45 um by
 0.18 um and reach both targets. On the hand page, check that the starting design gives a gain of 8.33 by hand and
-8.51 simulated. Then try the other buttons, an impossible width such as 200, and
+8.51 simulated. On the differential pair page, the first design should have a pair of
+2.90 um by 1 um and a simulated gain of about 56.8. Then try the other buttons, an impossible width such as 200, and
 closing the window (`pythonw.exe` should be gone from Task Manager after a few
 seconds).
 
@@ -66,6 +75,12 @@ You can test the Windows build on Linux with Wine, with these catches:
 - ngspice reports the current of parallel copies (`m=`) as a total. Don't multiply it.
 - The table assumes a 1.8 V supply with the output at 0.9 V. A circuit with another
   output voltage needs a table that covers more drain voltages.
+- The mirror uses the low-threshold PMOS (`pfet_01v8_lvt`). The standard one needs
+  about 1.1 V from gate to source here, which leaves no room for the pair and tail.
+- The PMOS model needs extra parameters from SKY130's `lod.spice`. They are copied into
+  `models/pfet_01v8_lvt.spice`.
+- The differential pair aims 7% high, because the tail runs up to 6% below its
+  reference. It rejects lengths whose mirror is less than twice as fast as the target.
 - ngspice versions differ slightly. Version 42 gives 8.34 by hand where 47 gives 8.33.
 - The SKY130 model covers widths below 100 um and lengths of 0.15 um and up.
 - The model has no wiring or junction capacitance unless a layout is described, so

@@ -25,7 +25,7 @@ ngspice 47 (circuit simulator), folder Spice64
 Python 3.13 (folder python)
   Python Software Foundation License. Full text: python/LICENSE.txt
 
-SKY130 transistor model (folder models)
+SKY130 transistor models (folder models)
   Copyright 2020 The SkyWater PDK Authors. Apache License 2.0.
   Full text: models/LICENSE-SKY130.txt
   https://github.com/google/skywater-pdk-libs-sky130_fd_pr

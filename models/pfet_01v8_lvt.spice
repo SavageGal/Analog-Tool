@@ -1,0 +1,24 @@
+* SKY130 1.8 V low-threshold PMOS transistor, typical process corner ("tt").
+* Sizes are given in micrometres, as for the NMOS. The shortest length is 0.35 um.
+.option scale=1.0u
+.param sky130_fd_pr__pfet_01v8_lvt__toxe_slope=3.689e-03
+.param sky130_fd_pr__pfet_01v8_lvt__toxe_slope1=1.489e-02
+.param sky130_fd_pr__pfet_01v8_lvt__toxe_slope2=1.689e-02
+.param sky130_fd_pr__pfet_01v8_lvt__toxe_slope3=2.389e-02
+.param sky130_fd_pr__pfet_01v8_lvt__vth0_slope=1.389e-02
+.param sky130_fd_pr__pfet_01v8_lvt__vth0_slope1=9.789e-03
+.param sky130_fd_pr__pfet_01v8_lvt__vth0_slope2=1.089e-02
+.param sky130_fd_pr__pfet_01v8_lvt__lint_slope=0
+.param sky130_fd_pr__pfet_01v8_lvt__wint_slope=0
+.param sky130_fd_pr__pfet_01v8_lvt__nfactor_slope=0.0
+.param sky130_fd_pr__pfet_01v8_lvt__voff_slope=0.0
+.param
++ sky130_fd_pr__pfet_01v8_lvt__wkvth0_diff = .73e-6
++ sky130_fd_pr__pfet_01v8_lvt__lkvth0_diff = 0.0
++ sky130_fd_pr__pfet_01v8_lvt__wlod_diff = .0e-6
++ sky130_fd_pr__pfet_01v8_lvt__ku0_diff = 5.9e-8
++ sky130_fd_pr__pfet_01v8_lvt__lku0_diff = 0.0
++ sky130_fd_pr__pfet_01v8_lvt__wku0_diff = 0.0
++ sky130_fd_pr__pfet_01v8_lvt__kvsat_diff = .0e-6
++ sky130_fd_pr__pfet_01v8_lvt__kvth0_diff = 1.76e-8
+.include "sky130_fd_pr__pfet_01v8_lvt__tt.corner.spice"

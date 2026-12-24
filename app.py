@@ -2,8 +2,8 @@
 
 Double-clicking the app runs this file. It starts a small web server that only
 this computer can reach, shows ui.html in its own window, and runs the
-simulations in amplifier.py and sizing.py when the window asks for them. It stops by itself
-when the window is closed.
+simulations in amplifier.py, sizing.py and diffpair.py when the window asks for them.
+It stops by itself when the window is closed.
 
 For development:  python app.py --no-window   (prints the address to open)
 """
@@ -23,6 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import amplifier
+import diffpair
 import sizing
 
 HERE = Path(__file__).resolve().parent
@@ -94,7 +95,9 @@ class Handler(BaseHTTPRequestHandler):
         jobs = {f"/{TOKEN}/design": (("current", "width", "length", "load"),
                                      amplifier.check_limits, amplifier.run_design),
                 f"/{TOKEN}/size": (("gain", "bandwidth", "load"),
-                                   sizing.check_targets, sizing.run_sizing)}
+                                   sizing.check_targets, sizing.run_sizing),
+                f"/{TOKEN}/pair": (("gain", "speed", "load", "gmid"),
+                                   diffpair.check_targets, diffpair.run_pair)}
         if self.path not in jobs:
             return self.send(404, b"{}")
         names, check, run = jobs[self.path]
@@ -102,9 +105,9 @@ class Handler(BaseHTTPRequestHandler):
             size = min(int(self.headers.get("Content-Length", 0)), 10_000)
             asked = json.loads(self.rfile.read(size))
             values = [float(asked[name]) for name in names]
-            # The sizing page can also ask for one particular length
+            # The sizing pages can also ask for one particular length
             extra = ({"length": float(asked["length"])}
-                     if run is sizing.run_sizing and "length" in asked else {})
+                     if run is not amplifier.run_design and "length" in asked else {})
         except (ValueError, KeyError, TypeError):
             return self.reply({"error": "Every value must be a number."})
         problem = check(*values)
