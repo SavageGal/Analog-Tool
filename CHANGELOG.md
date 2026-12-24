@@ -1,5 +1,14 @@
 # Changes
 
+## 0.8.0
+
+- New check for the differential pair and the op-amp: 200 copies with random differences between
+  their transistors. It shows how large the offset gets and which transistors cause it.
+- New option: enter the largest offset you can accept, and the app sizes the design for it.
+- Some op-amps with a large first stage jumped the wrong way for a moment when their output had
+  to fall. The app now gives the second stage enough current to prevent that. The overshoot
+  it reports now covers falling as well as rising, so it is higher for some designs.
+
 ## 0.7.0
 
 - The differential pair now keeps its gain when it is hot. The app picks the length and voltage

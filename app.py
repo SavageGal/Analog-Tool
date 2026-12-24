@@ -2,8 +2,8 @@
 
 Double-clicking the app runs this file. It starts a small web server that only
 this computer can reach, shows ui.html in its own window, and runs the
-simulations in amplifier.py, sizing.py, diffpair.py, opamp.py, filter.py and corners.py when
-the window asks.
+simulations in amplifier.py, sizing.py, diffpair.py, opamp.py, filter.py, corners.py and
+mismatch.py when the window asks.
 It stops by itself when the window is closed.
 
 For development:  python app.py --no-window   (prints the address to open)
@@ -27,14 +27,16 @@ import amplifier
 import corners
 import diffpair
 import filter as lowpass
+import mismatch
 import opamp
 import sizing
 
 HERE = Path(__file__).resolve().parent
 TOKEN = secrets.token_urlsafe(16)       # keeps other web pages out of our server
 one_at_a_time = threading.Lock()        # simulations share the output folder
-one_sweep = threading.Lock()            # and so do the ones in corners.py
-latest = {}                             # the last design of each tool, for /everywhere
+one_sweep = threading.Lock()            # and so do the ones in corners.py and
+                                        # mismatch.py
+latest = {}                             # the last design of each tool, for further checks
 
 
 class Windows:
@@ -97,26 +99,30 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             Windows.change(-1)
 
-    def everywhere(self):
-        """Check the design that this page showed last in heat, cold and so on."""
+    def check(self, run):
+        """Check the design that this page showed last in more ways."""
         try:
             size = min(int(self.headers.get("Content-Length", 0)), 10_000)
             asked = json.loads(self.rfile.read(size))
-            number, design, load = latest[asked["tool"]]
+            number, design, load, rest = latest[asked["tool"]]
             if number != asked["number"]:
                 raise KeyError
         except (ValueError, KeyError, TypeError):
             return self.reply({"error": "That design has been replaced."})
         try:
             with one_sweep:
-                self.reply({"rows": corners.sweep(asked["tool"], design, load)})
+                self.reply(run(asked["tool"], design, load, rest))
         except Exception:
             self.reply({"error": "The simulator could not check this design.",
                         "details": traceback.format_exc()})
 
     def do_POST(self):
         if self.path == f"/{TOKEN}/everywhere":
-            return self.everywhere()
+            return self.check(lambda tool, design, load, rest:
+                              {"rows": corners.sweep(tool, design, load)})
+        if self.path == f"/{TOKEN}/mismatch":
+            return self.check(lambda tool, design, load, rest:
+                              mismatch.check(tool, design, rest))
         jobs = {f"/{TOKEN}/design": (("current", "width", "length", "load"),
                                      amplifier.check_limits, amplifier.run_design),
                 f"/{TOKEN}/size": (("gain", "bandwidth", "load"),
@@ -138,8 +144,12 @@ class Handler(BaseHTTPRequestHandler):
             extra = ({"length": float(asked["length"])}
                      if "length" in asked and run in (
                          sizing.run_sizing, diffpair.run_pair, opamp.run_opamp) else {})
+            if "offset" in asked and run in (diffpair.run_pair, opamp.run_opamp):
+                extra["offset"] = float(asked["offset"])
+                if not 0 < extra["offset"] < math.inf:
+                    raise ValueError
         except (ValueError, KeyError, TypeError):
-            return self.reply({"error": "Every value must be a number."})
+            return self.reply({"error": "Every value must be a number greater than zero."})
         problem = check(*values)
         if problem:
             return self.reply({"error": problem})
@@ -154,7 +164,8 @@ class Handler(BaseHTTPRequestHandler):
                     result = run(*values, **extra)
                 if result.get("chosen"):
                     number = secrets.token_hex(4)
-                    latest[tool] = number, result["chosen"], values[names.index("load")]
+                    latest[tool] = (number, result["chosen"], values[names.index("load")],
+                                    result["sim"].get("vout"))
                     result["number"] = number
         except amplifier.SpiceError as error:
             return self.reply({"error": "The simulator could not run this design.",

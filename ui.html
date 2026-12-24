@@ -266,10 +266,13 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
         <span class="field"><input id="p-load" inputmode="decimal" value="1"><span>pF</span></span></label>
       <label>Pair’s g<sub>m</sub>/I<sub>D</sub>, 8 to 22
         <span class="field"><input id="p-gmid" inputmode="decimal" value="15"><span>per volt</span></span></label>
+      <label>Largest offset, if it matters
+        <span class="field"><input id="p-offset" data-optional="offset" inputmode="decimal" placeholder="any"><span>mV</span></span></label>
       <div class="try">
         <h2>Try these</h2>
         <button type="button" data-set="40,10,1,15">Starting design</button>
         <button type="button" data-set="40,10,1,21">Same, less current</button>
+        <button type="button" data-set="40,10,1,15" data-offset="10">Small offset</button>
         <button type="button" data-set="120,1,1,15">High gain</button>
         <button type="button" data-set="20,200,1,12">High speed</button>
         <button type="button" data-set="100,200,1,12">High gain and high speed</button>
@@ -309,7 +312,7 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
     <section><h2>Every length that works</h2>
       <p class="legend">Designs that keep their gain in the heat come first, then the smallest. Choose a row to use it instead. The mirror is sized to suit each one.</p>
       <table class="pick"><thead><tr><th scope="col">Pair length</th><th scope="col">Pair width</th>
-        <th scope="col">Mirror</th><th scope="col">Gate area</th><th scope="col">Tail current</th><th scope="col">Gain</th></tr></thead>
+        <th scope="col">Mirror</th><th scope="col">Gate area</th><th scope="col">Tail current</th><th scope="col">Offset</th><th scope="col">Gain</th></tr></thead>
         <tbody id="p-lengths"></tbody></table></section>
     <section class="plot"><h2>Different signals get through, shared ones don’t</h2>
       <p class="legend"><span><i class="key sim"></i>Difference between inputs</span><span><i class="key" style="background:#18241d"></i>Same on both inputs</span></p>
@@ -345,10 +348,13 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
         <span class="field"><input id="o-margin" inputmode="decimal" value="60"><span>degrees</span></span></label>
       <label>Pair’s g<sub>m</sub>/I<sub>D</sub>, 8 to 22
         <span class="field"><input id="o-gmid" inputmode="decimal" value="15"><span>per volt</span></span></label>
+      <label>Largest offset, if it matters
+        <span class="field"><input id="o-offset" data-optional="offset" inputmode="decimal" placeholder="any"><span>mV</span></span></label>
       <div class="try">
         <h2>Try these</h2>
         <button type="button" data-set="1000,10,1,60,15">Starting design</button>
         <button type="button" data-set="1000,10,1,45,15">Less phase margin</button>
+        <button type="button" data-set="1000,10,1,60,15" data-offset="10">Small offset</button>
         <button type="button" data-set="10000,1,1,60,15">High gain</button>
         <button type="button" data-set="300,100,1,60,12">High speed</button>
         <button type="button" data-set="1000,10,10,60,15">Heavy load</button>
@@ -394,7 +400,7 @@ footer { margin-top: 40px; color: var(--soft); font-size: 13px; max-width: 80ch;
     <section class="full"><h2>Every length that works</h2>
       <p class="legend">Lowest current first. Choose a row to use it instead. The mirror and driver share a length of their own.</p>
       <table class="pick"><thead><tr><th scope="col">Pair length</th><th scope="col">Pair width</th><th scope="col">Mirror</th>
-        <th scope="col">Driver</th><th scope="col">Capacitor</th><th scope="col">Total current</th><th scope="col">Gain</th></tr></thead>
+        <th scope="col">Driver</th><th scope="col">Capacitor</th><th scope="col">Total current</th><th scope="col">Offset</th><th scope="col">Gain</th></tr></thead>
         <tbody id="o-lengths"></tbody></table></section>
     <section class="plot"><h2>Gain at each frequency</h2>
       <p class="legend"><span><i class="key sim"></i>Simulated, with no feedback</span></p>
@@ -743,12 +749,53 @@ function wavePlot(d) {
     "Point at the plot to read values.");
 }
 
+/* ---------- random differences between transistors ---------- */
+const mV = (volts, n = 2) => { const q = Math.abs(volts) * 1e3; return `${q < 0.1 ? q.toFixed(2) : digits(q, n)} mV`; };
+const smallestOffset = d => `No design keeps the offset that small. The smallest is about ±${mV(d.best_offset)}. Raise gm/ID, the speed or the load. All three make the transistors larger, so they match better.`;
+
+function offsetStep(c) {
+  const one = 1 / Math.sqrt(c.pair.match), other = 1 / Math.sqrt(c.mirror.match), ratio = c.mirror.gm / c.pair.gm;
+  return ["Area decides the offset", "Small random differences average out over a larger area. The table says how far the gate voltage of a transistor this size strays (one standard deviation). The mirror’s share shrinks by its g<sub>m</sub> over the pair’s. Independent changes add up as squares.",
+    `Pair: √2 × ${mV(one, 3)} = ${mV(Math.SQRT2 * one, 3)}<br>Mirror: √2 × ${mV(other, 3)} × ${digits(ratio)} = ${mV(Math.SQRT2 * other * ratio, 3)}<br>Together: ${mV(c.offset, 3)}. Three times that covers 997 of 1,000 circuits: <b>±${mV(3 * c.offset)}</b>`];
+}
+
+function showChance(box, d, wanted, more) {
+  const v = more.offsets.map(q => q * 1e3), far = Math.max(...v.map(Math.abs));
+  const power = 10 ** Math.floor(Math.log10(far / 5)), bin = [1, 2, 5, 10].map(n => n * power).find(n => 7.5 * n >= far);
+  const count = Array.from({ length: 15 }, (_, i) => v.filter(q => Math.floor(q / bin + 7.5) === i).length);
+  const top = Math.ceil(Math.max(...count) / 10) * 10, gap = top > 60 ? 20 : 10, x = q => X((q / bin + 7.5) / 15);
+  const name = q => String(+q.toPrecision(3)).replace("-", "−"), plot = box.querySelector(".plot > div");
+  const line = (q, color) => `<path d="M${x(q)} ${Y(0)}V${Y(1)}" stroke="${color}" stroke-dasharray="7 5"/>`;
+  const limit = 3 * more.spread * 1e3;
+  plot.innerHTML = frame([-6, -4, -2, 0, 2, 4, 6].map(n => [(n + 7.5) / 15, name(n * bin)]),
+    Array.from({ length: top / gap + 1 }, (_, n) => [n * gap / top, String(n * gap)]), "Offset, mV", "Circuits",
+    count.map((n, i) => n ? `<rect x="${X(i / 15) + 1}" width="${X(1 / 15) - X(0) - 2}" y="${Y(n / top)}" height="${Y(0) - Y(n / top)}" fill="${SIM}"/>` : "").join("") +
+    line(-limit, INK) + line(limit, INK));
+  hover(plot, box.querySelector(".readout"), 15, i => X((i + .5) / 15),
+    i => `${name((i - 7.5) * bin)} to ${name((i - 6.5) * bin)} mV: ${count[i]} of ${v.length} circuits`,
+    `The dashed lines are ±${mV(limit / 1e3)}, which 997 of 1,000 circuits should stay within.`);
+
+  const kinds = [["Pair", ["m1", "m2"], d.chosen.pair, d.chosen.length], ["Mirror", ["m3", "m4"], d.chosen.mirror, d.chosen.mirror.length],
+    ["Tail", ["m5"], d.chosen.tail, 1], ["Driver", ["m6"], d.chosen.driver, d.chosen.driver?.length], ["Current source", ["m7"], d.chosen.source, 1]];
+  const shares = kinds.filter(k => k[2]).map(([kind, names, t, long]) => [kind, t.width * long,
+    names.reduce((sum, n) => sum + more.parts[n] ** 2, 0) / more.spread ** 2]);
+  box.querySelector("tbody").innerHTML = shares.map(([kind, area, part]) =>
+    `<tr><td>${kind}</td><td>${digits(area)} µm²</td><td>${part < 0.01 ? "Under 1%" : Math.round(part * 100) + "%"}</td></tr>`).join("");
+  const most = shares.reduce((a, b) => b[2] > a[2] ? b : a)[0].toLowerCase(), all = 3 * more.spread;
+  const met = wanted === undefined || all * 1e3 <= wanted * 1.01;
+  box.querySelector(".said").innerHTML = (wanted === undefined ? `Nearly all circuits have an offset within <b>±${mV(all)}</b>.`
+    : `Nearly all circuits have an offset within <b>±${mV(all)}</b>. <span class="${met ? "met" : "far"}">${met ? "That is within" : "✕ That is over"} your limit of ±${name(wanted)} mV.</span>`) +
+    ` By hand it was ±${mV(3 * d.chosen.offset)}. Most of it comes from the ${most}, so making the ${most} larger would help the most.` +
+    (wanted === undefined ? " Enter the largest offset you can accept, and the app looks for a design that stays within it." : "");
+}
+
 /* ---------- the differential pair ---------- */
 const across = t => (t.copies > 1 ? `${t.copies} × ` : "") + digits(t.each);
 function showPair(d, asked) {
   if (!d.designs.length)
     return d.best_gain === null
       ? "This circuit can’t be that fast into that load. Lower the speed or the load, or lower gm/ID."
+      : d.best_offset !== null ? smallestOffset(d)
       : `No length reaches that gain at this speed. The most it can give is about ${digits(d.best_gain)}×. Longer transistors give more gain but slow the mirror down, so lower the gain or the speed.`;
   const c = d.chosen, s = d.sim, um = (t, l) => `${across(t)} / ${l} µm`;
   $("p-mirror").textContent = um(c.mirror, c.mirror.length);
@@ -769,7 +816,7 @@ function showPair(d, asked) {
   $("p-lengths").innerHTML = d.designs.map(q => `<tr class="${q.length === c.length ? "on" : ""}">
     <td><label><input type="radio" name="pair-length" value="${q.length}" ${q.length === c.length ? "checked" : ""}>${q.length} µm</label></td>
     <td>${digits(q.pair.width)} µm</td><td>${um(q.mirror, q.mirror.length)}</td><td>${digits(q.area)} µm²</td>
-    <td>${unit(q.tail_current, "A")}</td><td>${digits(q.gain)}×</td></tr>`).join("");
+    <td>${unit(q.tail_current, "A")}</td><td>±${mV(3 * q.offset)}</td><td>${digits(q.gain)}×</td></tr>`).join("");
   $("p-room").innerHTML = room(s.devices, [["Pair", "m2"], ["Mirror", "m4"], ["Tail", "m5"]]);
   pairSteps(c, asked);
   rejectPlot(d);
@@ -800,7 +847,8 @@ function pairSteps(c, asked) {
     ["Heat decides the mirror", `A hot mirror needs less voltage from gate to source, and that is all its input side has to work with. If too little is left, it leaks and the gain falls. The app tries different lengths and voltages, and keeps the mirror that holds the most gain at 125 °C. This one is ${mirror.length} µm long and takes ${digits(mirror.vgs, 2)} V, which leaves the output at ${digits(1.8 - mirror.vgs)} V.`,
       `W = ${side} / ${unit(mirror.id / mirror.width, "A")} per µm = <b>${digits(mirror.width)} µm</b> each`],
     ["The tail gets what is left", "The inputs rest at 1.1 V and the pair uses V<sub>GS</sub> of that. The tail transistor is wide enough to work with the rest.",
-      `1.1 V − ${digits(pair.vgs)} V = ${digits(c.tail_voltage)} V for the tail<br>W = <b>${digits(tail.width)} µm</b>, 1 µm long`]
+      `1.1 V − ${digits(pair.vgs)} V = ${digits(c.tail_voltage)} V for the tail<br>W = <b>${digits(tail.width)} µm</b>, 1 µm long`],
+    offsetStep(c)
   ].map(([t, why, sum]) => `<li><div><strong>${t}</strong><br>${why}</div><div class="sum">${sum}</div></li>`).join("");
 }
 
@@ -834,6 +882,7 @@ function showOpamp(d, asked) {
   if (!d.designs.length)
     return d.best_gain === null
       ? "This circuit can’t be that fast into that load. Lower the speed, the load or the phase margin, or lower gm/ID."
+      : d.best_offset !== null ? smallestOffset(d)
       : `No length reaches that gain at this speed. The most it can give is about ${digits(d.best_gain)}×. Longer transistors give more gain but are slower, so lower the gain or the speed.`;
   const c = d.chosen, s = d.sim, um = (t, l) => `${across(t)} / ${l} µm`;
   const say = { mirror: um(c.mirror, c.mirror.length), pair: um(c.pair, c.length), driver: um(c.driver, c.driver.length),
@@ -853,7 +902,7 @@ function showOpamp(d, asked) {
   $("o-lengths").innerHTML = d.designs.map(q => `<tr class="${q.length === c.length ? "on" : ""}">
     <td><label><input type="radio" name="opamp-length" value="${q.length}" ${q.length === c.length ? "checked" : ""}>${q.length} µm</label></td>
     <td>${digits(q.pair.width)} µm</td><td>${um(q.mirror, q.mirror.length)}</td><td>${um(q.driver, q.driver.length)}</td>
-    <td>${unit(q.cap, "F")}</td><td>${unit(q.supply_current, "A")}</td><td>${digits(q.gain)}×</td></tr>`).join("");
+    <td>${unit(q.cap, "F")}</td><td>${unit(q.supply_current, "A")}</td><td>±${mV(3 * q.offset)}</td><td>${digits(q.gain)}×</td></tr>`).join("");
   $("o-room").innerHTML = room(s.devices, [["Pair", "m2"], ["Mirror", "m4"], ["Tail", "m5"], ["Driver", "m6"], ["Current source", "m7"]]);
   opampSteps(c, asked);
   opampPlots(d);
@@ -863,7 +912,7 @@ function opampVerdict(c, s, asked) {
   const share = Math.round(c.second_current / c.supply_current * 100);
   if (c.speed > 0.3 * c.mirror_speed) return "The mirror is close to its speed limit and uses up some of the phase margin, so the second stage works harder to make up for it. A lower speed would save a lot of current.";
   if (asked.margin < 55) return `With this little phase margin, the output swings ${digits(s.overshoot * 100, 2)}% past its target before it settles. 60° is a common choice.`;
-  if (c.pair.width <= 0.42) return "The pair is at the narrowest width allowed. Transistors this small don’t match each other well on a real chip, so a designer would make them larger.";
+  if (c.pair.width <= 0.42) return "The pair is at the narrowest width allowed. Transistors this small don’t match each other well. The offset plot below shows by how much.";
   if (share >= 70) return `The second stage takes ${share}% of the current. It has to drive the load quickly, so a lighter load or a lower speed saves the most.`;
   return `The second stage takes ${share}% of the current and the first stage takes the rest, a fairly even split.`;
 }
@@ -872,19 +921,21 @@ function opampSteps(c, asked) {
   const A = x => unit(x, "A"), F = x => unit(x, "F"), side = A(c.current), g = c.driver;
   const g1 = c.pair.gds / c.pair.id, g3 = c.mirror.gds / c.mirror.id, g6 = g.gds / g.id, g7 = c.source.gds / c.source.id;
   const slow = c.gate_cap * c.out_cap / c.cap + c.gate_cap + c.out_cap + c.gate_cap * c.out_cap / (c.gate_cap + c.out_cap);
+  const forFall = c.falling_current > c.phase_gm / g.gmid * 1.001 && c.falling_current > c.second_current * 0.99;
   $("o-steps").innerHTML = [
     ["Try a range of capacitors", "A small capacitor saves current in the first stage, but the second stage then needs more to stay stable. The app tries up to 20 values with each mirror and keeps the design that needs the least current.",
       `C<sub>C</sub> = <b>${F(c.cap)}</b>, or ${digits(c.cap / (asked.load * 1e-12), 2)} × the load`],
     ["Speed decides the pair’s g<sub>m</sub>", "The pair now charges the capacitor, not the load. The app aims 7% above your target, then higher again because the later stages weaken the signal a little.",
       `g<sub>m</sub> = 2π × ${unit(c.aim, "Hz")} × (${F(c.cap)} + ${F(c.added)}) × ${digits(c.loss)} = <b>${unit(c.gm, "S")}</b><br>I<sub>D</sub> = g<sub>m</sub> / ${digits(c.gmid)} per volt = <b>${side}</b> each side`],
     ["Phase margin decides the driver’s g<sub>m</sub>", `The capacitor uses 90° of the 180°. Your margin, 2° to spare and the mirror’s delay leave ${digits(c.phase_spare)}° for the second stage. A larger g<sub>m</sub> means less delay.`,
-      `g<sub>m</sub> = 2π × ${unit(c.speed, "Hz")} × ${F(slow)} / tan ${digits(c.phase_spare)}° = <b>${unit(g.gm, "S")}</b><br>The ${F(slow)} combines the load, C<sub>C</sub> and the driver’s gate.`],
-    ["The driver’s g<sub>m</sub> decides its size", "The driver has the same length and gate voltage as the mirror. That way the first stage’s output rests at the right voltage by itself.",
-      `I = ${unit(g.gm, "S")} / ${digits(g.gmid)} per volt = <b>${A(c.second_current)}</b><br>W = ${A(c.second_current)} / ${A(g.id / g.width)} per µm = <b>${digits(g.width)} µm</b>`],
+      `g<sub>m</sub> = 2π × ${unit(c.speed, "Hz")} × ${F(slow)} / tan ${digits(c.phase_spare)}° = <b>${unit(c.phase_gm, "S")}</b><br>The ${F(slow)} combines the load, C<sub>C</sub> and the driver’s gate.`],
+    ["The driver’s g<sub>m</sub> decides its size", "The driver has the same length and gate voltage as the mirror. That way the first stage’s output rests at the right voltage by itself." + (forFall ? " Here the current has to be higher than g<sub>m</sub> needs. When the output falls, the current source must also take in the tail’s current and empty the load. With less, the output would first jump up." : ""),
+      `I = ${unit(c.phase_gm, "S")} / ${digits(g.gmid)} per volt = ${forFall ? A(c.phase_gm / g.gmid) + `<br>To fall cleanly: 1.1 × ${A(c.tail_current)} × (1 + load / C<sub>C</sub>) = <b>${A(c.second_current)}</b>` : `<b>${A(c.second_current)}</b>`}<br>W = ${A(c.second_current)} / ${A(g.id / g.width)} per µm = <b>${digits(g.width)} µm</b>`],
     ["Gain decides the lengths", "Each stage’s gain is its g<sub>m</sub>/I<sub>D</sub> over what leaks away. The two gains multiply.",
       `First: ${digits(c.gmid)} / (${digits(g1)} + ${digits(g3)}) = ${digits(c.first_gain)}×<br>Second: ${digits(g.gmid)} / (${digits(g6)} + ${digits(g7)}) = ${digits(c.second_gain)}×<br>Together: <b>${digits(c.gain)}×</b>`],
     ["Add the resistor", "The capacitor also lets some signal skip past the driver, which costs phase margin. A resistor of 1/g<sub>m</sub> in series cancels that.",
-      `R<sub>Z</sub> = 1 / ${unit(g.gm, "S")} = <b>${unit(c.resistor, "Ω")}</b>`]
+      `R<sub>Z</sub> = 1 / ${unit(g.gm, "S")} = <b>${unit(c.resistor, "Ω")}</b>`],
+    offsetStep(c)
   ].map(([t, why, sum]) => `<li><div><strong>${t}</strong><br>${why}</div><div class="sum">${sum}</div></li>`).join("");
 }
 
@@ -1052,7 +1103,8 @@ function showEverywhere(box, tool, d, wanted) {
 /* ---------- asking for a simulation ---------- */
 function page(id, address, fields, draw) {
   const view = $(id), box = view.querySelector(".problem");
-  let latest = 0, timer, extra = {}, again;
+  let latest = 0, timer, extra = {}, again, chance;
+  const limit = view.querySelector("[data-optional]");
   if (CHECKS[address]) {
     view.querySelector(".try").insertAdjacentHTML("beforebegin", `<label class="check"><input type="checkbox">
       <span>Reach the targets everywhere</span><small>${WHERE}</small></label>`);
@@ -1061,6 +1113,16 @@ function page(id, address, fields, draw) {
       <p>No two chips come out the same, so the app simulates this design again with the fastest and slowest transistors the factory allows.</p>
       <div><table><thead></thead><tbody></tbody></table></div><p class="said" aria-live="polite"></p><p class="note"></p></section>`);
     again = view.querySelector(".everywhere");
+    if (limit) {
+      again.insertAdjacentHTML("beforebegin", `<div class="plots chance stale">
+        <section class="plot"><h2>What if matching transistors come out slightly different?</h2>
+          <p class="legend">200 copies of this design, each with its own random differences. The offset is the input voltage it takes to balance the two sides.</p>
+          <div></div><p class="readout"></p></section>
+        <section><h2>Where does the offset come from?</h2>
+          <table><thead><tr><th scope="col">Transistors</th><th scope="col">Area of each</th><th scope="col">Share of the spread</th></tr></thead><tbody></tbody></table>
+          <p class="verdict said" aria-live="polite"></p></section></div>`);
+      chance = view.querySelector(".chance");
+    }
   }
   const everywhere = () => !!again && view.querySelector(".check input").checked;
   const live = on => view.querySelectorAll(".live").forEach(e => e.classList.toggle("stale", !on));
@@ -1077,14 +1139,19 @@ function page(id, address, fields, draw) {
   async function run() {
     clearTimeout(timer);
     const mine = ++latest, asked = {};
-    live(false); if (again) again.classList.add("stale");
+    live(false); for (const e of [again, chance]) if (e) e.classList.add("stale");
     for (const [name, input] of Object.entries(fields)) {
       const text = $(input).value.trim().replace(",", ".");
       asked[name] = text === "" ? NaN : Number(text);
       if (!isFinite(asked[name])) return problem("Every value must be a number greater than zero.");
     }
+    const small = limit ? limit.value.trim().replace(",", ".") : "";
     view.querySelectorAll("[data-set]").forEach(b =>
-      b.setAttribute("aria-pressed", b.dataset.set === Object.values(asked).join()));
+      b.setAttribute("aria-pressed", b.dataset.set === Object.values(asked).join() && (b.dataset.offset || "") === small));
+    if (small) {
+      asked.offset = Number(small);
+      if (!isFinite(asked.offset)) return problem("Every value must be a number greater than zero.");
+    }
     if (again) view.querySelector(".check small").textContent = everywhere() ? "Trying designs. This can take a few seconds." : WHERE;
     let d;
     try {
@@ -1096,25 +1163,37 @@ function page(id, address, fields, draw) {
     const trouble = draw(d, { ...asked, ...d.aim });
     problem(trouble); live(!trouble);
     if (trouble || !again) return;
-    if (!d.rows) {
+    const check = async what => {              // null if it failed or a newer request is on its way
       try {
-        const more = await (await fetch("everywhere", { method: "POST", body: JSON.stringify({ tool: address, number: d.number }) })).json();
-        if (mine !== latest) return;
-        if (more.error) return problem(more.error, more.details);
-        d.rows = more.rows;
-      } catch { return; }                      // the next request will say what is wrong
+        const more = await (await fetch(what, { method: "POST", body: JSON.stringify({ tool: address, number: d.number }) })).json();
+        if (mine !== latest) return null;
+        if (more.error) problem(more.error, more.details);
+        return more.error ? null : more;
+      } catch { return null; }                 // the next request will say what is wrong
+    };
+    if (chance) {
+      const more = await check("mismatch");
+      if (!more) return;
+      showChance(chance, d, asked.offset, more);
+      chance.classList.remove("stale");
+    }
+    if (!d.rows) {
+      const more = await check("everywhere");
+      if (!more) return;
+      d.rows = more.rows;
     }
     showEverywhere(again, address, d, asked);
     again.classList.remove("stale");
   }
-  function set(values) {
+  function set(values, small = "") {
+    if (limit) limit.value = small;
     Object.values(fields).forEach((input, i) => { $(input).value = values[i]; });
     extra = {}; run();
   }
   const form = view.querySelector("form");
   form.addEventListener("input", e => { extra = {}; clearTimeout(timer); timer = setTimeout(run, e.target.type === "checkbox" ? 0 : 350); });
   form.addEventListener("submit", e => { e.preventDefault(); run(); });
-  view.querySelectorAll("[data-set]").forEach(b => b.addEventListener("click", () => set(b.dataset.set.split(","))));
+  view.querySelectorAll("[data-set]").forEach(b => b.addEventListener("click", () => set(b.dataset.set.split(","), b.dataset.offset)));
   return { run, set, also(more) { extra = more; run(); } };
 }
 

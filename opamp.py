@@ -21,14 +21,15 @@ import sys
 
 import diffpair
 from amplifier import MODEL, NFET, PFET, PMODEL, VDD, SpiceError, corner, run_spice
-from diffpair import (MARGIN, MIRROR_VSGS, TAIL_GMID, TAIL_LENGTH, fit_width, operating_point,
-                      phase_margin)
+from diffpair import (MARGIN, MIRROR_VSGS, SIGMAS, TAIL_GMID, TAIL_LENGTH, fit_width,
+                      operating_point, phase_margin)
 from make_table import VCM
 from sizing import MAX_WIDTH, table
 
 EXTRA_PHASE = 2                 # degrees to aim above the target
 CAP_STEPS = 20                  # how many compensation capacitors to try
 LOWEST_VSG = 0.35               # V; below this the mirror and driver are barely on
+SLEW_ROOM = 1.1                 # spare current in the source for a falling output
 SMALLEST_CAP = 20e-15           # F; anything less is lost among the wiring
 STEP = 0.2                      # V, the input step for the buffer test
 
@@ -77,7 +78,13 @@ def evaluate(length_index, gmid, speed, margin, load_c, cap, mirror_index, vsg,
         load_delay = gate * out / cap + gate + out
         gate_delay = gate * out / (gate + out)
         gm = 2 * math.pi * speed * (load_delay + gate_delay) / math.tan(math.radians(spare))
+        falling = SLEW_ROOM * first["tail_current"] * (1 + load_c / cap)
         needed = max(gm / driver["gmid"],
+                     # When the output has to fall fast, the driver turns off. The source
+                     # then has to take the tail's current, which arrives through the
+                     # capacitor, and empty the load at the same rate. If it can't, the
+                     # output first jumps the wrong way.
+                     falling,
                      # but never less than the narrowest transistors carry
                      operating_point("mirror", mirror_index, narrowest, "vgs",
                                      mirror["vgs"])["id"],
@@ -107,6 +114,7 @@ def evaluate(length_index, gmid, speed, margin, load_c, cap, mirror_index, vsg,
             "driver": driver, "source": source, "second_current": second,
             "supply_current": supply, "cap": cap, "resistor": 1 / driver["gm"],
             "gate_cap": gate, "out_cap": out, "phase_spare": spare, "lag": lag,
+            "phase_gm": gm, "falling_current": falling,
             "area": first["area"] + driver["width"] * driver["length"]
             + source["width"] * TAIL_LENGTH}
 
@@ -117,10 +125,10 @@ def hot_driver(mirror_index, driver, source, current):
     return hot["gm"] / (hot["gds"] + source["gds"]) if hot else 0.0
 
 
-def cheapest(length_index, gmid, speed, margin, load_c, gain, hot_gain):
+def cheapest(length_index, gmid, speed, margin, load_c, gain, hot_gain, offset):
     """Try mirrors and capacitors, and keep the design that needs the least current.
 
-    If nothing has enough gain, returns the design with the most.
+    If nothing does it all, returns the one that comes closest.
     """
     low, high = max(load_c * 0.03, SMALLEST_CAP), max(load_c * 3, SMALLEST_CAP * 100)
     caps = [float(f"{low * (high / low) ** (n / (CAP_STEPS - 1)):.3g}")
@@ -145,27 +153,34 @@ def cheapest(length_index, gmid, speed, margin, load_c, gain, hot_gain):
             best = min((n for n in range(best - 2, best + 3) if 0 <= n < CAP_STEPS),
                        key=current)
             for d in filter(None, tried.values()):
-                if d["gain"] >= gain and d["hot_gain"] >= hot_gain:
+                if d["gain"] >= gain and d["hot_gain"] >= hot_gain \
+                        and SIGMAS * d["offset"] <= offset:
                     good.append(d)
                     most = min(most, d["supply_current"])
                 else:
                     rest.append(d)
     if good:
         return min(good, key=lambda d: d["supply_current"])
-    return max(rest, key=lambda d: min(d["gain"], d["hot_gain"]) if hot_gain else d["gain"],
-               default=None)
+    enough = [d for d in rest if d["gain"] >= gain]
+    fits = [d for d in enough if SIGMAS * d["offset"] <= offset]
+    if fits:                                        # only the hot gain is too low
+        return max(fits, key=lambda d: d["hot_gain"])
+    if enough:
+        return min(enough, key=lambda d: d["offset"])
+    return max(rest, key=lambda d: d["gain"], default=None)
 
 
-def size(gain, speed, margin, load_c, gmid, hot=False):
-    """Every length that can do the job, lowest current first.
+def size(gain, speed, margin, load_c, gmid, hot=False, offset=math.inf):
+    """Every length that can do the job, lowest current first. `offset` is in volts.
 
     With `hot`, the ones that keep the gain in the worst case come before the others.
     """
     fast = [cheapest(n, gmid, speed * MARGIN, margin, load_c, gain * MARGIN,
-                     gain if hot else 0)
+                     gain if hot else 0, offset)
             for n in range(len(table("pair")["lengths"]))]
     fast = [d for d in fast if d]
-    return sorted((d for d in fast if d["gain"] >= gain * MARGIN),
+    return sorted((d for d in fast if d["gain"] >= gain * MARGIN
+                   and SIGMAS * d["offset"] <= offset),
                   key=lambda d: (hot and d["hot_gain"] < gain, d["supply_current"])), fast
 
 
@@ -257,12 +272,14 @@ def phases(points):
 
 
 def step_numbers(step, half):
-    """Overshoot, settling time and slew rate of the rising step."""
+    """Overshoot of both steps, and settling time and slew rate of the rising one."""
     begin = half / 8
+    fall = [v for t, _, v in step if t > begin + half]
     rising = [(t - begin, v) for t, _, v in step if begin <= t <= begin + half]
     low, high = rising[0][1], rising[-1][1]
     size_ = high - low
-    overshoot = max(0.0, max(v for _, v in rising) - high) / size_
+    overshoot = max(0.0, max(v for _, v in rising) - high, max(fall) - high,
+                    fall[-1] - min(fall)) / size_
     settled = next((t for t, v in reversed(rising) if abs(v - high) > 0.01 * size_), 0.0)
 
     def crossing(level):
@@ -283,13 +300,13 @@ def check_targets(gain, speed, load, margin, gmid):
     return diffpair.check_targets(gain, speed, load, gmid)
 
 
-def run_opamp(gain, speed, load, margin, gmid, length=None, hot=False):
-    """The whole of step 4b. Units: V/V, MHz, pF, degrees, per volt, um."""
+def run_opamp(gain, speed, load, margin, gmid, length=None, hot=False,
+              offset=math.inf):
+    """The whole of step 4b. Units: V/V, MHz, pF, degrees, per volt, um, mV."""
     load_c = load * 1e-12
-    designs, fast = size(gain, speed * 1e6, margin, load_c, gmid, hot)
+    designs, fast = size(gain, speed * 1e6, margin, load_c, gmid, hot, offset / 1e3 / MARGIN)
     if not designs:
-        return {"designs": [],
-                "best_gain": max((d["gain"] / MARGIN for d in fast), default=None)}
+        return diffpair.out_of_reach(gain, fast)
     chosen = next((d for d in designs if d["length"] == length), designs[0])
     sim, response, step = simulate(chosen, load_c)
     return {"designs": designs, "chosen": chosen, "sim": sim, "response": response,
@@ -304,26 +321,31 @@ def main():
     p.add_argument("--load", type=float, default=1, help="load capacitor, pF")
     p.add_argument("--margin", type=float, default=60, help="phase margin, degrees")
     p.add_argument("--gmid", type=float, default=15, help="gm/ID of the pair, per volt")
+    p.add_argument("--offset", type=float, default=math.inf,
+                   help="largest offset, mV (default: any)")
     a = p.parse_args()
     problem = check_targets(a.gain, a.speed, a.load, a.margin, a.gmid)
     if problem:
         p.error(problem)
     try:
-        result = run_opamp(a.gain, a.speed, a.load, a.margin, a.gmid)
+        result = run_opamp(a.gain, a.speed, a.load, a.margin, a.gmid, offset=a.offset)
     except SpiceError as error:
         sys.exit(str(error))
     if not result["designs"]:
         if result["best_gain"] is None:
             sys.exit("No size is that fast. Lower the speed, the load, the phase margin "
                      "or gm/ID.")
+        if result["best_offset"] is not None:
+            sys.exit("No design keeps the offset that small. The smallest is about "
+                     f"{result['best_offset'] * 1e3:.2g} mV.")
         sys.exit(f"No length reaches that gain. The most is about {result['best_gain']:.0f}.")
     print("Sizes in um that work, lowest current first")
     print(f"  {'Pair L':>7}{'Pair W':>9}{'Mirror L':>10}{'Mirror W':>10}"
-          f"{'Driver W':>10}{'Cap (pF)':>10}{'Total (uA)':>12}{'Gain':>8}")
+          f"{'Driver W':>10}{'Cap (pF)':>10}{'Total (uA)':>12}{'Offset (mV)':>13}{'Gain':>8}")
     for d in result["designs"]:
         print(f"  {d['length']:7}{d['pair']['width']:9.2f}{d['mirror']['length']:10}"
               f"{d['mirror']['width']:10.2f}{d['driver']['width']:10.2f}{d['cap'] * 1e12:10.3g}"
-              f"{d['supply_current'] * 1e6:12.3g}{d['gain']:8.0f}")
+              f"{d['supply_current'] * 1e6:12.3g}{SIGMAS * d['offset'] * 1e3:13.3g}{d['gain']:8.0f}")
     sim = result["sim"]
     print(f"\nSimulated with a pair of L = {result['chosen']['length']} um")
     print(f"  Gain:         asked {a.gain:.4g}, simulated {sim['gain']:.4g}")

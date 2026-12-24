@@ -31,6 +31,8 @@ HOT_MARGIN = 1.1                # hot gain to aim for: the tables miss a little 
 TAIL_LENGTH = 1                 # um
 TAIL_GMID = 13                  # low enough to be a good current source, high enough
                                 # to work with only about 0.3 V across it
+SIGMAS = 3                      # an offset target covers 3 standard deviations, which is
+                                # 997 of 1,000 circuits
 MARGIN = 1.07                   # aim 7% high: the tail runs a little under its
                                 # reference, and we read between table entries
 
@@ -152,6 +154,7 @@ def evaluate(length_index, gmid, speed, load_c, mirror_index, vsg, start=None):
             "gm": pair["gm"], "gmid": pair["gmid"], "added": added,
             "rout": 1 / conductance, "gain": pair["gm"] / conductance,
             "hot_gain": hot_gain(length_index, mirror_index, pair, mirror, current),
+            "offset": random_offset(pair, mirror),
             "speed": speed, "mirror_speed": mirror_speed,
             "pair_speed": pair_speed, "loss": loss,
             "tail_voltage": VCM - pair["vgs"],
@@ -166,22 +169,40 @@ def hot_gain(length_index, mirror_index, pair, mirror, current):
     return pair["gm"] / (pair["gds"] + mirror["gds"]) if pair and mirror else 0.0
 
 
-def best_mirror(length_index, gmid, speed, load_c, gain):
-    """Try every mirror that reaches the gain, and keep the one that holds the most when
-    it is hot. If none reaches it, returns the one with the most gain."""
+def random_offset(pair, mirror):
+    """The spread of the offset, in volts (one standard deviation).
+
+    Both transistors of the pair vary, and both of the mirror. The mirror's changes reach
+    the output through its own gm, so at the input they count for gm(mirror) / gm(pair).
+    Random changes add up as squares.
+    """
+    ratio = mirror["gm"] / pair["gm"]
+    return math.sqrt(2 / pair["match"] + 2 * ratio**2 / mirror["match"])
+
+
+def best_mirror(length_index, gmid, speed, load_c, gain, offset):
+    """Try every mirror that reaches the targets, and keep the one that holds the most gain
+    when it is hot. If none reaches them, returns the one that comes closest."""
     designs = [evaluate(length_index, gmid, speed, load_c, n, vsg)
                for n in range(len(table("mirror")["lengths"])) for vsg in MIRROR_VSGS]
-    return max((d for d in designs if d), default=None,
-               key=lambda d: (d["gain"] >= gain, d["hot_gain" if d["gain"] >= gain else "gain"]))
+    designs = [d for d in designs if d]
+    enough = [d for d in designs if d["gain"] >= gain]
+    fits = [d for d in enough if SIGMAS * d["offset"] <= offset]
+    if fits:
+        return max(fits, key=lambda d: d["hot_gain"])
+    if enough:
+        return min(enough, key=lambda d: d["offset"])
+    return max(designs, key=lambda d: d["gain"], default=None)
 
 
-def size(gain, speed, load_c, gmid):
-    """Every length that can do the job. First come those that keep the gain when they
+def size(gain, speed, load_c, gmid, offset=math.inf):
+    """Every length that can do the job. `offset` is the largest one allowed, in volts. First come those that keep the gain when they
     are hot, and among them the one with the smallest gate area."""
-    fast = [best_mirror(n, gmid, speed * MARGIN, load_c, gain * MARGIN)
+    fast = [best_mirror(n, gmid, speed * MARGIN, load_c, gain * MARGIN, offset)
             for n in range(len(table("pair")["lengths"]))]
     fast = [d for d in fast if d]
-    return sorted((d for d in fast if d["gain"] >= gain * MARGIN),
+    return sorted((d for d in fast if d["gain"] >= gain * MARGIN
+                   and SIGMAS * d["offset"] <= offset),
                   key=lambda d: (d["hot_gain"] < gain * HOT_MARGIN, d["area"])), fast
 
 
@@ -286,13 +307,20 @@ def check_targets(gain, speed, load, gmid):
     return None
 
 
-def run_pair(gain, speed, load, gmid, length=None):
-    """The whole of step 4a. Units: V/V, MHz, pF, per volt, um."""
+def out_of_reach(gain, fast):
+    """What to say when no design does everything: the best gain, and the smallest offset
+    (V) among the designs that have enough gain."""
+    return {"designs": [], "best_gain": max((d["gain"] / MARGIN for d in fast), default=None),
+            "best_offset": min((SIGMAS * MARGIN * d["offset"] for d in fast
+                                if d["gain"] >= gain * MARGIN), default=None)}
+
+
+def run_pair(gain, speed, load, gmid, length=None, offset=math.inf):
+    """The whole of step 4a. Units: V/V, MHz, pF, per volt, um, mV."""
     load_c = load * 1e-12
-    designs, fast = size(gain, speed * 1e6, load_c, gmid)
+    designs, fast = size(gain, speed * 1e6, load_c, gmid, offset / 1e3 / MARGIN)
     if not designs:
-        return {"designs": [],
-                "best_gain": max((d["gain"] / MARGIN for d in fast), default=None)}
+        return out_of_reach(gain, fast)
     chosen = next((d for d in designs if d["length"] == length), designs[0])
     sim, diff, common, sweep = simulate(chosen, load_c)
     return {"designs": designs, "chosen": chosen, "sim": sim, "diff": diff,
@@ -306,25 +334,30 @@ def main():
                    help="frequency where the gain falls to 1, MHz")
     p.add_argument("--load", type=float, default=1, help="load capacitor, pF")
     p.add_argument("--gmid", type=float, default=15, help="gm/ID of the pair, per volt")
+    p.add_argument("--offset", type=float, default=math.inf,
+                   help="largest offset, mV (default: any)")
     a = p.parse_args()
     problem = check_targets(a.gain, a.speed, a.load, a.gmid)
     if problem:
         p.error(problem)
     try:
-        result = run_pair(a.gain, a.speed, a.load, a.gmid)
+        result = run_pair(a.gain, a.speed, a.load, a.gmid, offset=a.offset)
     except SpiceError as error:
         sys.exit(str(error))
     if not result["designs"]:
         if result["best_gain"] is None:
             sys.exit("No size is that fast. Lower the speed, the load or gm/ID.")
+        if result["best_offset"] is not None:
+            sys.exit("No design keeps the offset that small. The smallest is about "
+                     f"{result['best_offset'] * 1e3:.2g} mV.")
         sys.exit(f"No length reaches that gain. The most is about {result['best_gain']:.0f}.")
     print("Sizes in um that work. The ones that keep their gain when hot come first.")
     print(f"  {'Pair L':>7}{'Pair W':>9}{'Mirror L':>10}{'Mirror W':>10}{'Tail W':>9}"
-          f"{'Tail (uA)':>11}{'Gain':>7}")
+          f"{'Tail (uA)':>11}{'Offset (mV)':>13}{'Gain':>7}")
     for d in result["designs"]:
         print(f"  {d['length']:7}{d['pair']['width']:9.2f}{d['mirror']['length']:10}"
               f"{d['mirror']['width']:10.2f}{d['tail']['width']:9.2f}"
-              f"{d['tail_current'] * 1e6:11.3g}{d['gain']:7.1f}")
+              f"{d['tail_current'] * 1e6:11.3g}{SIGMAS * d['offset'] * 1e3:13.3g}{d['gain']:7.1f}")
     sim = result["sim"]
     print(f"\nSimulated with a pair of L = {result['chosen']['length']} um")
     print(f"  Gain:         asked {a.gain:.3g}, simulated {sim['gain']:.3g}")

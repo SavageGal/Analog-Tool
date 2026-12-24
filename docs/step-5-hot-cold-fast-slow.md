@@ -50,6 +50,8 @@ With a fixed gate voltage, the current changes with every chip. The line under t
 says how much worse the gain would be. This is why real circuits copy a current instead of fixing a
 voltage. The tail of the differential pair does the same.
 
+Transistors on the same chip also differ from each other. [Step 6](step-6-random-differences.md) covers that.
+
 ## Things to try in the app
 
 1. On the op-amp page, compare the current with the box ticked and unticked. Which

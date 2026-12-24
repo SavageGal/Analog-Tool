@@ -21,6 +21,9 @@ a table stores:
     gds   how much the current changes with drain voltage, S
     cdd   capacitance the transistor itself adds at the drain, F
     cgg   capacitance of its gate, F (pair and mirror only)
+    match how alike two of them are, 1/V^2 (pair and mirror only). One over its square root
+          is the standard deviation of the gate voltage that gives a certain current. In
+          this form it grows with width, like the others.
 """
 
 import json
@@ -88,8 +91,13 @@ def characterize(job, width, length):
     columns.append([-i / (2 * math.pi * FREQ) for i in ac[0][-len(steps):]])
     if any(len(column) != len(steps) for column in columns):
         raise SpiceError(f"{name} has the wrong number of points")
-    return dict(zip((*keys, "cdd"),
-                    ([float(f"{x:.5g}") for x in column] for column in columns)))
+    names = (*keys, "cdd")
+    if job in ("pair", "mirror"):
+        from mismatch import spread             # it needs this file, so not at the top
+        names += ("match",)
+        columns.append([(gm / s) ** 2 for gm, s in zip(
+            columns[1], spread(device, width, length, body, [voltages(v) for v in steps]))])
+    return {name: [float(f"{x:.5g}") for x in column] for name, column in zip(names, columns)}
 
 
 def make(job, pool):
